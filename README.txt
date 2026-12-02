@@ -1,1 +1,1 @@
-先備份並於測試環境執行 V902C_INSTALL.sql，再將五個前端檔覆蓋 GitHub 根目錄。保留其他檔案。無需重新部署 Edge Function（既有 lookup 不依賴 kind）。新代碼可複選但僅能開始一次；舊代碼維持單選。未發布的試卷仍須建立發布。僅完成 JS 語法檢查，未連線測試 SQL 或瀏覽器。
+V9.0.3 作業清單更新：覆蓋 index.html、student-access-v901.js、service-worker.js。無需 SQL 或 Edge Function 更新。使用既有 v901d_access RPC，僅顯示已開放 assigned/in_progress 作業，逾期標示；作答、繳交及已完成歷史清單尚未實作。請先備份並測試。
