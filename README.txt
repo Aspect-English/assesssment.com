@@ -1,1 +1,2 @@
-V9.0.3 作業清單更新：覆蓋 index.html、student-access-v901.js、service-worker.js。無需 SQL 或 Edge Function 更新。使用既有 v901d_access RPC，僅顯示已開放 assigned/in_progress 作業，逾期標示；作答、繳交及已完成歷史清單尚未實作。請先備份並測試。
+V9.0.4 口說作業測試版（獨立作答介面，非正式測驗引擎）
+先備份 Supabase，執行 01_INSTALL.sql，再將四個 HTML/JS 檔覆蓋 GitHub 根目錄。SQL 不上傳公開網站。重新整理學生端，使用原代碼測試 WEEK 1。允許麥克風、等待倒數、試聽、儲存、Next。重新登入應從第一個未儲存題目開始。此版不標記整份作業已繳交；寫作及老師批改尚未整合。未在正式 Supabase 實測。題目媒體沿用既有 URL，若為私有媒體須另行整合。錄音存在私有 bucket，重錄可能保留舊物件，後續需清理。正式 Directions 音檔與共用計時尚未整合。
