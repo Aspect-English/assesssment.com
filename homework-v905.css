@@ -1,0 +1,11 @@
+#homeworkPage[hidden],#startPage[hidden]{display:none!important}
+body.hw905-active .app-container{width:100%;max-width:none;padding:clamp(12px,3vw,40px);box-sizing:border-box}
+#homeworkPage.active{display:block;width:100%;max-width:1120px;margin:auto}
+.hw905-window{background:#fff;border:1px solid #ddd7ea;border-radius:18px;padding:clamp(18px,3vw,36px);box-shadow:0 12px 36px #28204412;min-height:65vh;color:#242039}
+.hw905-header{display:flex;align-items:center;justify-content:space-between;gap:12px;background:#30234e;color:white;padding:18px 22px;border-radius:10px;margin:18px 0 12px;flex-wrap:wrap}
+.hw905-window progress{width:100%;height:8px;accent-color:#6948b7;display:block}
+.hw905-part{font-weight:700;color:#6948b7;margin:24px 0 12px}
+.hw905-prompt{background:#f8f7fb;border:1px solid #e1dced;border-radius:12px;padding:clamp(16px,3vw,30px);font-size:clamp(17px,2vw,22px);line-height:1.65;min-height:180px;overflow-wrap:anywhere}
+.hw905-prompt p{margin:0 0 12px}.hw905-prompt img{display:block;max-height:50vh;object-fit:contain;margin:auto}.hw905-window audio{max-width:100%;display:block;margin:12px auto}.hw905-window audio[hidden]{display:none}
+.hw905-timer{text-align:center;background:#f0ebfa;border-radius:12px;padding:20px;font-size:clamp(20px,3vw,32px);font-weight:700;font-variant-numeric:tabular-nums;color:#51378c;margin:20px 0}
+.hw905-window .primary-button{min-height:48px}.hw905-exit{border:1px solid #d6cde8;background:white;color:#51378c;border-radius:8px;padding:9px 16px;cursor:pointer}.hw905-week{cursor:pointer;color:#51378c}.hw905-week:focus-visible{outline:2px solid #6948b7}
