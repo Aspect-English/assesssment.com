@@ -3,13 +3,13 @@
 const $=id=>document.getElementById(id);
 const types=[['speaking','read_aloud',1,45,45],['speaking','describe_picture',2,30,30],['speaking','respond_question',3,3,15],['speaking','respond_information',4,3,15],['speaking','express_opinion',5,45,60],['writing','write_sentence',1,0,0,'writing_part1',480],['writing','respond_written_request',2,0,600,'writing_part2',600],['writing','opinion_essay',3,0,1800,'writing_part3',1800]];
 let rows=[],busy=false,ready=false;
-if(new URLSearchParams(location.search).get('source')==='homework'){document.querySelector('h1').textContent='作業題目匯入 V9.0.7.1';$('book').placeholder='HW-WEEK01';}
+if(new URLSearchParams(location.search).get('source')==='homework'){document.querySelector('h1').textContent='作業題目匯入 V9.0.7.2';$('book').placeholder='例如：國際學村 TEST 1';}
 for(const [i,t] of types.entries()){const o=document.createElement('option');o.value=i;o.textContent=`${t[0]} Part ${t[2]} — ${t[1]}`;$('type').append(o)}
 function invalidate(){rows=[];$('rows').textContent='請重新解析';$('save').disabled=true;}
 for(const id of ['book','type','shared','text']) $(id).addEventListener('input',invalidate);
 function field(parent,label,value,kind='textarea'){const l=document.createElement('label');l.textContent=label;const e=document.createElement(kind==='textarea'?'textarea':'input');if(kind==='textarea')e.rows=3;else e.type=kind;if(kind!=='file')e.value=value||'';l.append(e);parent.append(l);return e;}
 $('parse').onclick=()=>{try{
-const book=$('book').value.trim().toUpperCase();if(!/^[A-Z0-9_-]{1,40}$/.test(book))throw Error('題本代碼僅限英文、數字、底線及連字號');
+const book=$('book').value.trim();if(!book)throw Error('請輸入題本／來源名稱');
 const t=types[Number($('type').value)],text=$('text').value.trim(),shared=$('shared').value.trim();if(!text)throw Error('請貼上題目');
 const matches=[...text.matchAll(/^(?:Question\s+|Q\s*)(\d+)\s*[:.：]?\s*$/gim)];let items=matches.length?matches.map((m,i)=>({n:Number(m[1]),body:text.slice(m.index+m[0].length,matches[i+1]?.index??text.length).trim()})):[{n:1,body:text}];
 if(matches.length&&text.slice(0,matches[0].index).trim())throw Error('題號前有文字，請移至共用文章欄');
