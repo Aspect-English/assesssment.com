@@ -1,4 +1,1 @@
-V9.0.7.6 批次管理（獨立頁增量更新）
-將三個 HTML/JS 檔放在現有 GitHub 網站根目錄。bulk-bank-import.html 基於 V9.0.7.5，僅新增入口，不更動匯入 JS。也可直接開啟 bank-batch.html。
-無 SQL 異動。沿用 requireTeacherAccess 與既有 RLS。請先用測試題驗證。禁止永久刪除；P3/P4 不支援批次狀態修改。停用轉 draft，尚未檢查歷史引用，請勿停用已指派或測驗使用的題目。批次更新逐筆執行，失敗可能部分成功，畫面重新讀取。
-已執行 JS 語法檢查；未連線正式 Supabase 或驗證瀏覽器。未覆蓋 teacher.html，避免破壞後續版本。
+V9.0.8 第一階段：完整題組抽題。先備份現行 hw_v804_assign 函式：SELECT pg_get_functiondef('public.hw_v804_assign(uuid,integer,timestamptz,timestamptz)'::regprocedure); 核對與舊版一致才執行更新 SQL。既有週次設定 P3/P4 題數須為 3 的倍數（3=一組）。僅接受新版 SPK-P3/P4-來源-Q05...Q10 命名、相同非空 passage、已啟用題目，P4 至少一張圖。缺題時整筆指派回滾。舊題組不符合命名不會抽取。請用測試學生驗證，不修改既有指派。ROLLBACK 為原始 V8.0.4 函式，若現行函式有其他修改請使用自行備份版本。尚未在 PostgreSQL/Supabase 執行驗證。無前端改動，尚未實作手動選題、預覽、批次指派。
