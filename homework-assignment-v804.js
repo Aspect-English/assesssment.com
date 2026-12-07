@@ -54,12 +54,23 @@
   const student=$('hwAssignStudent').value,set=Number(($('hwCurrentTitle')?.textContent||'').match(/\d+/)?.[0]);
   const opens=dt($('hwAssignOpen').value),due=dt($('hwAssignDue').value);
   if(!student||!set||!opens||!due||new Date(due)<=new Date(opens)){say('請選學生並設定有效的開放及截止時間');return;}
-  if(!confirm(`確定指派 Homework ${set}？系統會立即固定抽題，不能重複指派。`))return;
-  const b=$('hwAssignButton');b.disabled=true;
+  const btn=$('hwAssignButton');btn.disabled=true;
+  const args={p_student:student,p_set:set,p_opens:opens,p_due:due};
   try{
-   const {data,error}=await supabaseClient.rpc('hw_v804_assign',{p_student:student,p_set:set,p_opens:opens,p_due:due});if(error)throw error;
-   say('指派成功！作業 ID：'+data+'。題目已在資料庫固定分配。');await history();
-  }catch(e){say('指派未完成：'+(e.message||e)+'。如題庫不足，資料庫會撤回該次作業與抽題。');}finally{b.disabled=false;}
+   const {data,error}=await supabaseClient.rpc('v9082_candidates',args);if(error)throw error;
+   const dialog=document.createElement('dialog');dialog.style.cssText='width:min(850px,92vw);max-height:85vh;overflow:auto;padding:24px;border:1px solid #aaa;border-radius:12px';
+   const el=(tag,text,parent=dialog)=>{const e=document.createElement(tag);e.textContent=text;parent.append(e);return e;};
+   el('h2',`WEEK ${set} 指派前預覽`);el('p','自動預選，可手動勾選替換。Part 3、4 以完整題組為單位。');
+   const controls=[]; const status=el('p','');
+   for(const part of data.parts){const field=el('fieldset','');el('legend',`${part.section} Part ${part.part}：需 ${part.needed} 組／單位，可用 ${part.units.length}`,field);
+    const shuffled=[...part.units];for(let j=shuffled.length-1;j>0;j--){const k=Math.floor(Math.random()*(j+1));[shuffled[j],shuffled[k]]=[shuffled[k],shuffled[j]];}
+    const boxes=[];for(const unit of shuffled){const line=el('div','',field);const label=el('label','',line);const c=document.createElement('input');c.type='checkbox';c.checked=boxes.length<part.needed;label.append(c,document.createTextNode(' '+unit.map(id=>data.questions[id]?.code||id).join(' / ')));boxes.push({c,unit});const details=el('details','',line);el('summary','查看題目與素材',details);for(const id of unit){const q=data.questions[id];if(!q)continue;el('p',[q.code,q.title,q.passage,q.prompt].filter(Boolean).join('｜'),details);for(const [key,tag] of [['image','img'],['audio','audio']]){if(!q[key])continue;try{const url=new URL(q[key]);if(!['https:','http:'].includes(url.protocol))continue;const media=document.createElement(tag);media.src=url.href;if(tag==='audio'){media.controls=true;media.preload='none';}else{media.loading='lazy';media.style.maxWidth='100%';}details.append(media);}catch{}}}}
+    controls.push({part,boxes});}
+   const cancel=el('button','取消');cancel.type='button';const submit=el('button','確認指派');submit.type='button';
+   const validate=()=>{const errors=controls.filter(x=>x.boxes.filter(b=>b.c.checked).length!==x.part.needed);status.textContent=errors.map(x=>`${x.part.section} P${x.part.part}：需 ${x.part.needed}，已選 ${x.boxes.filter(b=>b.c.checked).length}，可用 ${x.boxes.length}`).join('；');submit.disabled=errors.length>0;};
+   dialog.addEventListener('change',validate);validate();document.body.append(dialog);
+   await new Promise(resolve=>{dialog.addEventListener('close',resolve,{once:true});cancel.onclick=()=>dialog.close();submit.onclick=async()=>{if(!confirm('確定指派預覽中的題目？'))return;submit.disabled=true;cancel.disabled=true;try{const selection=Object.fromEntries(controls.map(x=>[`${x.part.section}:${x.part.part}`,x.boxes.filter(b=>b.c.checked).map(b=>b.unit)]));const r=await supabaseClient.rpc('v9082_confirm',{...args,p_selection:selection});if(r.error)throw r.error;say('指派成功！作業 ID：'+r.data);dialog.close();await history();}catch(e){status.textContent='指派失敗：'+(e.message||e);cancel.disabled=false;submit.disabled=false;}};dialog.addEventListener('cancel',e=>{if(cancel.disabled)e.preventDefault();});dialog.showModal();});dialog.remove();
+  }catch(e){say('預覽失敗：'+(e.message||e));}finally{btn.disabled=false;}
  });
  const observer=new MutationObserver(()=>{history();});if($('hwCurrentTitle'))observer.observe($('hwCurrentTitle'),{childList:true});
  refresh();

@@ -1,1 +1,1 @@
-V9.0.8 第一階段：完整題組抽題。先備份現行 hw_v804_assign 函式：SELECT pg_get_functiondef('public.hw_v804_assign(uuid,integer,timestamptz,timestamptz)'::regprocedure); 核對與舊版一致才執行更新 SQL。既有週次設定 P3/P4 題數須為 3 的倍數（3=一組）。僅接受新版 SPK-P3/P4-來源-Q05...Q10 命名、相同非空 passage、已啟用題目，P4 至少一張圖。缺題時整筆指派回滾。舊題組不符合命名不會抽取。請用測試學生驗證，不修改既有指派。ROLLBACK 為原始 V8.0.4 函式，若現行函式有其他修改請使用自行備份版本。尚未在 PostgreSQL/Supabase 執行驗證。無前端改動，尚未實作手動選題、預覽、批次指派。
+先執行 INSTALL SQL，再覆蓋兩個前端檔案並 push。使用測試學生驗證。取消預覽不寫入資料。確認時重新檢查資格與題目。舊 RPC 保留。還原前端後可使用舊功能。素材網址非 HTTP(S) 不預覽。未實測正式資料庫。
