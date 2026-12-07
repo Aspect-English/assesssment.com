@@ -17,7 +17,7 @@
 
   <link rel="stylesheet" href="teacher.css?v=7.3.0">
   <link rel="stylesheet" href="homework-management.css?v=8.0.6-student-layout">
-<link rel="stylesheet" href="portal-v9.css?v=9.0.0"><style>#studentEditDialog{width:min(680px,calc(100% - 24px));max-height:90vh;max-height:90dvh;overflow:auto;border:1px solid #d6dbea;border-radius:16px;padding:20px;background:#fff;color:#18243a;box-sizing:border-box}#studentEditDialog::backdrop{background:rgba(20,20,40,.55)}#studentEditDialog .d3-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}#studentEditDialog .sm-card{margin:0 0 12px;padding:16px;box-shadow:none}#studentEditDialog input:not([hidden]){max-width:100%;box-sizing:border-box}#hwStudentRows tr{cursor:pointer}#hwStudentRows tr:hover{background:#f0edf9}#studentEditDialog [hidden]{display:none!important}#hwStudentRows td:last-child{width:180px;min-width:180px;white-space:nowrap}#hwStudentRows .student-row-actions{display:flex;align-items:center;gap:8px;flex-wrap:nowrap}#hwStudentRows .student-row-actions button{box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;flex:0 0 76px;width:76px;min-width:76px;height:44px;padding:0 12px;margin:0;white-space:nowrap;line-height:1.2;font-size:14px;border-radius:8px}#hwStudentRows .student-row-actions .student-delete{color:#b42318;border-color:#f0b4ae}</style></head>
+<link rel="stylesheet" href="portal-v9.css?v=9.0.0"><style>#studentEditDialog{width:min(680px,calc(100% - 24px));max-height:90vh;max-height:90dvh;overflow:auto;border:1px solid #d6dbea;border-radius:16px;padding:20px;background:#fff;color:#18243a;box-sizing:border-box}#studentEditDialog::backdrop{background:rgba(20,20,40,.55)}#studentEditDialog .d3-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}#studentEditDialog .sm-card{margin:0 0 12px;padding:16px;box-shadow:none}#studentEditDialog input:not([hidden]){max-width:100%;box-sizing:border-box}#hwStudentRows tr{cursor:pointer}#hwStudentRows tr:hover{background:#f0edf9}#studentEditDialog [hidden]{display:none!important}#hwStudentRows td:last-child{width:180px;min-width:180px;white-space:nowrap}#hwStudentRows .student-row-actions{display:flex;align-items:center;gap:8px;flex-wrap:nowrap}#hwStudentRows .student-row-actions button{box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;flex:0 0 76px;width:76px;min-width:76px;height:44px;padding:0 12px;margin:0;white-space:nowrap;line-height:1.2;font-size:14px;border-radius:8px}#hwStudentRows .student-row-actions .student-delete{color:#b42318;border-color:#f0b4ae}</style><link rel="stylesheet" href="ui-v91.css?v=9.1.0-ui1"></head>
 
 <body class="auth-checking">
 
@@ -88,7 +88,7 @@
           測驗管理
         </button>
 
-        <button class="nav-item" data-section="homework" type="button"><span>▦</span> 作業管理 <small style="font-size:10px;opacity:.75">V8.0.6</small></button>
+        <button class="nav-item" data-section="homework" type="button"><span>▦</span> 作業管理 <small style="font-size:10px;opacity:.75">V9.1</small></button>
         <button class="nav-item" data-section="studentManagement" type="button"><span>♧</span> 學生管理</button>
         <button
           class="nav-item"
@@ -137,7 +137,7 @@
 
         </div>
 
-        <div class="version-chip">V9.0.1-D7.1</div>
+        <div class="version-chip">V9.1.0 UI1</div>
 
         <a
           class="student-link"
@@ -645,7 +645,7 @@
           <h2>口說寫作作業管理 <span class="hw-tag">V8.0.3 雲端設定</span></h2>
           <p class="hw-notice">可將 15 組作業設定儲存到 Supabase，並查看題庫數量。學生指派、作答與 PDF 尚未接上本介面；後端已預備老師專用自動抽題函式。</p>
           <div class="hw-actions"><button type="button" id="hwExport">匯出 15 組設定 JSON</button><label class="hw-import">匯入設定 JSON<input id="hwImport" type="file" accept="application/json,.json" hidden></label><button type="button" id="hwReset">重設為完整模擬考題數</button></div>
-          <div class="hw-grid"><aside class="hw-list" id="hwSetList" aria-label="15 組作業"></aside><div class="hw-editor"><h3 id="hwCurrentTitle">Homework 01</h3><label>作業名稱<input id="hwTitle" maxlength="100" type="text"></label><label>備註<textarea id="hwNotes" rows="2" maxlength="1000"></textarea></label><p>各 Part 題數（0 表示暫不配置；發布前每個 Part 至少 1 題）</p><div id="hwRules"></div><div class="hw-summary" id="hwSummary"></div><div class="hw-v804" id="hwAssignPanel"><h3>V9.0.8.3｜學生作業指派管理</h3><p>請先在學生管理發放專屬代碼並設定期限，再儲存本組作業設定。作業截止日不得晚於代碼到期日。</p><label>學生<select id="hwAssignStudent"><option value="">載入中…</option></select></label><label>作業開放時間<input type="datetime-local" id="hwAssignOpen"></label><label>作業截止時間<input type="datetime-local" id="hwAssignDue"></label><button type="button" id="hwAssignButton">預覽及選擇作業題目</button><p id="hwAssignMessage" role="status"></p><div id="hwAssignHistory"></div></div><button type="button" id="hwSave">儲存到 Supabase</button><span id="hwMessage" role="status"></span></div></div>
+          <div class="hw-grid"><aside class="hw-list" id="hwSetList" aria-label="15 組作業"></aside><div class="hw-editor"><h3 id="hwCurrentTitle">Homework 01</h3><label>作業名稱<input id="hwTitle" maxlength="100" type="text"></label><label>備註<textarea id="hwNotes" rows="2" maxlength="1000"></textarea></label><p>各 Part 題數（0 表示暫不配置；發布前每個 Part 至少 1 題）</p><div id="hwRules"></div><div class="hw-summary" id="hwSummary"></div><div class="hw-v804" id="hwAssignPanel"><h3>學生作業指派管理</h3><p>請先在學生管理發放專屬代碼並設定期限，再儲存本組作業設定。作業截止日不得晚於代碼到期日。</p><label>搜尋學生<input id="hwAssignSearch" type="search" placeholder="姓名或 Email"></label><label>學生<select id="hwAssignStudent"><option value="">載入中…</option></select></label><div class="v91-dates"><label>作業開放時間<input type="datetime-local" id="hwAssignOpen"></label><label>作業截止時間<input type="datetime-local" id="hwAssignDue"></label></div><button type="button" id="hwSevenDays">設定七天期限</button><button type="button" id="hwAssignButton">預覽及選擇作業題目</button><p id="hwAssignMessage" role="status"></p><div class="v91-history-tools"><h4>指派紀錄</h4><select id="hwHistoryFilter" aria-label="指派狀態"><option value="all">全部狀態</option><option value="live">有效指派</option><option value="cancelled">已取消</option></select></div><div id="hwAssignHistory"></div></div><button type="button" id="hwSave">儲存到 Supabase</button><span id="hwMessage" role="status"></span></div></div>
         </div>
       </section>
       <section id="studentManagementSection" class="portal-section">
@@ -1472,7 +1472,7 @@
   <script src="dashboard-service.js?v=5.0.1"></script>
   <script src="teacher.js?v=8.0.6-student-layout"></script>
   <script src="homework-management.js?v=8.0.4"></script>
-  <script src="homework-assignment-v804.js?v=9.0.8.3"></script>
+  <script src="homework-assignment-v804.js?v=9.1.0-ui1"></script>
   <script src="transcription-service.js?v=5.6.0"></script>
 <script src="question-editor.js?v=5.0.7-part3-group-edit"></script>
   <script src="test-builder.js?v=5.0.4"></script>
