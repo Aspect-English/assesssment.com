@@ -3,6 +3,7 @@
 (()=>{
  const $=id=>document.getElementById(id); if(!$('hwAssignPanel'))return;
  let students=[], codeInfo=new Map(), codeError=false;
+ const translate=t=>({'Homework already assigned to this student':'此學生已被指派本週作業','Student entitlement missing or expires before due date':'學生權益不足或早於截止日','Invalid assignment dates':'作業日期無效','Already cancelled':'作業已取消','Selection no longer eligible':'題目已不符合條件，請重新預覽','Teacher permission required':'需要教師權限'}[String(t)]||String(t));
  const say=t=>{$('hwAssignMessage').textContent=t;};
  const dt=v=>{if(!v)return null;const d=new Date(v);return Number.isNaN(d.getTime())?null:d.toISOString();};
  async function refresh(){
@@ -20,10 +21,15 @@
   await history();return true;
  }
  async function history(){const set=Number(($('hwCurrentTitle')?.textContent||'').match(/\d+/)?.[0]);if(!set)return;
-  const {data,error}=await supabaseClient.from('hw_v804_assignments').select('id,student_id,set_number,status,opens_at,due_at').eq('set_number',set).order('created_at',{ascending:false}).limit(30);
+  const {data,error}=await supabaseClient.from('hw_v804_assignments').select('id,student_id,set_number,status,opens_at,due_at,cancel_reason').eq('set_number',set).order('created_at',{ascending:false}).limit(30);
   const target=$('hwAssignHistory');target.replaceChildren();if(error){say('指派紀錄讀取失敗：'+error.message);return;}
   const heading=document.createElement('strong');heading.textContent=`Homework ${set} 已指派 ${data?.length||0} 筆（最多顯示 30 筆）`;target.append(heading);
-  for(const x of data||[]){const p=document.createElement('p');p.textContent=`${x.student_id}｜${x.status}｜截止 ${new Date(x.due_at).toLocaleString('zh-TW')}`;target.append(p);}
+  const labels={assigned:'尚未開始',in_progress:'作答中',submitted:'已繳交',reviewed:'已批改',cancelled:'已取消'};
+  for(const x of data||[]){const row=document.createElement('div');row.style.cssText='padding:10px 0;border-bottom:1px solid #ddd';const name=students.find(s=>s.id===x.student_id)?.display_name||'未列於學生清單';const p=document.createElement('p');p.textContent=`${name}｜${labels[x.status]||x.status}｜截止 ${new Date(x.due_at).toLocaleString('zh-TW')}`;row.append(p);if(x.cancel_reason){const note=document.createElement('p');note.textContent='取消原因：'+x.cancel_reason;row.append(note);}
+  const button=(label,fn)=>{const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=async()=>{b.disabled=true;try{await fn();}catch(e){say('操作失敗：'+translate(e.message||e));}finally{b.disabled=false;}};row.append(b);};
+  const manage=async(action,reason,opens,due)=>{const r=await supabaseClient.rpc('v9083_manage',{p_id:x.id,p_action:action,p_reason:reason,p_opens:opens,p_due:due});if(r.error)throw r.error;await history();say(action==='cancel'?'已取消，歷史紀錄保留。':'期限已更新。');};
+  if(x.status==='cancelled'){button('重新指派',async()=>{$('hwAssignStudent').value=x.student_id;if(!$('hwAssignStudent').value)throw Error('學生不在清單中');$('hwAssignButton').focus();say('請設定新期限，再點選預覽及選擇作業題目。');});}else{button('取消指派',async()=>{if(!confirm(`確定取消 ${name} 的作業？已儲存作答及錄音保留。`))return;const reason=prompt('取消原因（選填）','');if(reason===null)return;if(!confirm('確認停止學生使用此份作業？'))return;await manage('cancel',reason,null,null);});if(['assigned','in_progress'].includes(x.status))button('修改期限',async()=>{const local=t=>{const d=new Date(t);return new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,16);};const o=prompt('開放時間（YYYY-MM-DDTHH:mm）',local(x.opens_at));if(o===null)return;const d=prompt('截止時間（YYYY-MM-DDTHH:mm）',local(x.due_at));if(d===null)return;if(!dt(o)||!dt(d))throw Error('日期格式錯誤');await manage('dates',null,dt(o),dt(d));});}target.append(row);}
+
  }
 
  function syncName(){const item=students.find(x=>x.id===$('hwManageStudent').value);$('hwStudentName').value=item?.display_name||'';}
@@ -69,8 +75,8 @@
    const cancel=el('button','取消');cancel.type='button';const submit=el('button','確認指派');submit.type='button';
    const validate=()=>{const errors=controls.filter(x=>x.boxes.filter(b=>b.c.checked).length!==x.part.needed);status.textContent=errors.map(x=>`${x.part.section} P${x.part.part}：需 ${x.part.needed}，已選 ${x.boxes.filter(b=>b.c.checked).length}，可用 ${x.boxes.length}`).join('；');submit.disabled=errors.length>0;};
    dialog.addEventListener('change',validate);validate();document.body.append(dialog);
-   await new Promise(resolve=>{dialog.addEventListener('close',resolve,{once:true});cancel.onclick=()=>dialog.close();submit.onclick=async()=>{if(!confirm('確定指派預覽中的題目？'))return;submit.disabled=true;cancel.disabled=true;try{const selection=Object.fromEntries(controls.map(x=>[`${x.part.section}:${x.part.part}`,x.boxes.filter(b=>b.c.checked).map(b=>b.unit)]));const r=await supabaseClient.rpc('v9082_confirm',{...args,p_selection:selection});if(r.error)throw r.error;say('指派成功！作業 ID：'+r.data);dialog.close();await history();}catch(e){status.textContent='指派失敗：'+(e.message||e);cancel.disabled=false;submit.disabled=false;}};dialog.addEventListener('cancel',e=>{if(cancel.disabled)e.preventDefault();});dialog.showModal();});dialog.remove();
-  }catch(e){say('預覽失敗：'+(e.message||e));}finally{btn.disabled=false;}
+   await new Promise(resolve=>{dialog.addEventListener('close',resolve,{once:true});cancel.onclick=()=>dialog.close();submit.onclick=async()=>{if(!confirm('確定指派預覽中的題目？'))return;submit.disabled=true;cancel.disabled=true;try{const selection=Object.fromEntries(controls.map(x=>[`${x.part.section}:${x.part.part}`,x.boxes.filter(b=>b.c.checked).map(b=>b.unit)]));const r=await supabaseClient.rpc('v9082_confirm',{...args,p_selection:selection});if(r.error)throw r.error;say('指派成功！作業 ID：'+r.data);dialog.close();await history();}catch(e){status.textContent='指派失敗：'+translate(e.message||e);cancel.disabled=false;submit.disabled=false;}};dialog.addEventListener('cancel',e=>{if(cancel.disabled)e.preventDefault();});dialog.showModal();});dialog.remove();
+  }catch(e){say('預覽失敗：'+translate(e.message||e));}finally{btn.disabled=false;}
  });
  const observer=new MutationObserver(()=>{history();});if($('hwCurrentTitle'))observer.observe($('hwCurrentTitle'),{childList:true});
  refresh();
