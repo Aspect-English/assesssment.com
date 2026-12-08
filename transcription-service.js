@@ -40,7 +40,9 @@ const TranscriptionService = {
 
     return {
       transcript,
-      assessment: data?.assessment || null
+      assessment: data?.assessment || null,
+      verificationTranscript: data?.verificationTranscript || data?.assessment?.verification_transcript || null,
+      verificationWarning: data?.verificationWarning || data?.assessment?.verification_warning || null
     };
   },
 

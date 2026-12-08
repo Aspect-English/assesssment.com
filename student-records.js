@@ -723,7 +723,7 @@ const StudentRecordsModule = (() => {
               "口說作答";
 
             return `
-              <article class="record-response-card">
+              <article class="record-response-card" data-rc8-question>
 
                 <div class="record-response-heading">
 
@@ -833,10 +833,10 @@ const StudentRecordsModule = (() => {
                   <div class="transcript-text ${aiAssessment?.transcript ? "" : "hidden"}" data-transcript-text>
                     ${escapeHtml(aiAssessment?.transcript || "")}
                   </div>
-                  <div data-verification-panel hidden style="margin-top:12px;padding:12px;border:1px solid #c5b8e9;border-radius:8px;white-space:pre-wrap;overflow-wrap:anywhere">
+                  <div data-verification-panel ${aiAssessment?.verification_transcript || aiAssessment?.verification_warning ? "" : "hidden"} style="margin-top:12px;padding:12px;border:1px solid #c5b8e9;border-radius:8px;white-space:pre-wrap;overflow-wrap:anywhere">
                     <strong>第二次辨識（供核對，不會自動取代正式逐字稿）</strong>
-                    <p data-verification-warning></p>
-                    <div data-verification-text></div>
+                    <p data-verification-warning>${escapeHtml(aiAssessment?.verification_warning || "")}</p>
+                    <div data-verification-text>${escapeHtml(aiAssessment?.verification_transcript || "沒有第二次辨識結果")}</div>
                   </div>
                 </div>
 
@@ -860,7 +860,7 @@ const StudentRecordsModule = (() => {
                           <option value="">—</option>
                           ${[0,1,2,3,4,5].map((value) => `
                             <option value="${value}" ${
-                              Number(score?.[key]) === value ? "selected" : ""
+                              score?.[key] != null && Number(score[key]) === value ? "selected" : ""
                             }>${value}</option>
                           `).join("")}
                         </select>
@@ -888,6 +888,7 @@ const StudentRecordsModule = (() => {
           }
         ).join("");
 
+      window.RC8Review?.mount(list);
       list.querySelectorAll("[data-transcribe-response]").forEach((button) => {
         button.addEventListener("click", async () => {
           const responseId = button.dataset.transcribeResponse;
@@ -922,7 +923,9 @@ const StudentRecordsModule = (() => {
             aiMap.set(responseId, {
               ...existing,
               ...(result.assessment || {}),
-              transcript: result.transcript
+              transcript: result.transcript,
+              verification_transcript: result.verificationTranscript,
+              verification_warning: result.verificationWarning
             });
 
             if (state.currentReportData) {
