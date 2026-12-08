@@ -1,6 +1,6 @@
-V9.0.8.3 candidate update — based on deployed V9.0.8.2.
-1. Run PREFLIGHT.sql and export results before installation. Verify live constraint names and access/submit definitions against the migration. Do not run INSTALL until reviewed.
-2. Back up database. Run V9_0_8_3_INSTALL.sql once, as a complete transaction. On error do not proceed.
-3. Replace teacher.html and homework-assignment-v804.js in root, commit/push, hard refresh.
-4. Test with a dedicated test student: preview, cancel before answering, reassign same week, cancel after saved response, verify historical response and exclusion, verify old open page cannot save, verify dates, verify teacher-only RPC, verify submitted history. No student records deleted by migration.
-Known limits: no live PostgreSQL/browser test. Student access depends on existing RPCs; verify all live definitions before deployment. Cancelled assignments retain allocations; saved answers and submitted assignments are excluded from reuse; unsaved answers cannot be detected. Existing open student screens may require refresh. Do not reinstall older SQL after migration. No automatic rollback after new duplicate historical weeks exist.
+RC6（須先安裝 RC2、RC3、RC4 SQL 與 RC5 前端）
+1. 備份。執行 V9_1_0_RC6_PURPOSE.sql。
+2. 覆蓋四個 HTML/JS 檔案。重新整理。
+3. 題庫批次管理：篩選、勾選、批次設定用途。舊題預設待分類，請先將作業題設為學生作業或共用；同一 P3/P4 題組須全部分類。
+4. 測試 WEEK 組題、個人配題、自動配題及已完成排除。
+限制：只隔離新作業選題；不改正式測驗選題邏輯，不改歷史作業。原單題編輯器新增題目預設待分類。未實際連線 Supabase 測試。
