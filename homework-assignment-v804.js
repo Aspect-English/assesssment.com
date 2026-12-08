@@ -4,7 +4,9 @@
  const $=id=>document.getElementById(id); if(!$('hwAssignPanel'))return;
  let students=[], codeInfo=new Map(), codeError=false;
  const translate=t=>({'Homework already assigned to this student':'此學生已被指派本週作業','Student entitlement missing or expires before due date':'學生權益不足或早於截止日','Invalid assignment dates':'作業日期無效','Already cancelled':'作業已取消','Selection no longer eligible':'題目已不符合條件，請重新預覽','Teacher permission required':'需要教師權限'}[String(t)]||String(t));
- const say=t=>{$('hwAssignMessage').textContent=t;};
+ const say=t=>{$('hwAssignMessage').textContent=t; if($('rc5HistoryMessage')) $('rc5HistoryMessage').textContent=t;};
+ const showTab=name=>{document.querySelectorAll('[data-hw-page]').forEach(p=>p.hidden=p.dataset.hwPage!==name);document.querySelectorAll('[data-hw-tab]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.hwTab===name)));};
+ document.querySelectorAll('[data-hw-tab]').forEach(b=>b.addEventListener('click',()=>showTab(b.dataset.hwTab))); 
  const dt=v=>{if(!v)return null;const d=new Date(v);return Number.isNaN(d.getTime())?null:d.toISOString();};
  async function refresh(){
   if(typeof supabaseClient==='undefined'){say('Supabase client 未載入');return;}
@@ -29,7 +31,7 @@
   for(const x of visible){const row=document.createElement('div');row.className='v91-history-row';row.dataset.status=x.status;const name=students.find(s=>s.id===x.student_id)?.display_name||'未列於學生清單';const p=document.createElement('p');p.textContent=`${name}｜${labels[x.status]||x.status}｜截止 ${new Date(x.due_at).toLocaleString('zh-TW')}`;row.append(p);if(x.cancel_reason){const note=document.createElement('p');note.textContent='取消原因：'+x.cancel_reason;row.append(note);}
   const button=(label,fn)=>{const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=async()=>{b.disabled=true;try{await fn();}catch(e){say('操作失敗：'+translate(e.message||e));}finally{b.disabled=false;}};row.append(b);};
   const manage=async(action,reason,opens,due)=>{const r=await supabaseClient.rpc('v9083_manage',{p_id:x.id,p_action:action,p_reason:reason,p_opens:opens,p_due:due});if(r.error)throw r.error;await history();say(action==='cancel'?'已取消，歷史紀錄保留。':'期限已更新。');};
-  if(x.status==='cancelled'){button('重新指派',async()=>{$('hwAssignStudent').value=x.student_id;if(!$('hwAssignStudent').value)throw Error('學生不在清單中');$('hwAssignButton').focus();say('請設定新期限，再點選預覽及選擇作業題目。');});}else{button('取消指派',async()=>{if(!confirm(`確定取消 ${name} 的作業？已儲存作答及錄音保留。`))return;const reason=prompt('取消原因（選填）','');if(reason===null)return;if(!confirm('確認停止學生使用此份作業？'))return;await manage('cancel',reason,null,null);});if(['assigned','in_progress'].includes(x.status))button('修改期限',async()=>{const local=t=>{const d=new Date(t);return new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,16);};const o=prompt('開放時間（YYYY-MM-DDTHH:mm）',local(x.opens_at));if(o===null)return;const d=prompt('截止時間（YYYY-MM-DDTHH:mm）',local(x.due_at));if(d===null)return;if(!dt(o)||!dt(d))throw Error('日期格式錯誤');await manage('dates',null,dt(o),dt(d));});}target.append(row);}
+  if(x.status==='cancelled'){button('重新指派',async()=>{$('hwAssignStudent').value=x.student_id;if(!$('hwAssignStudent').value)throw Error('學生不在清單中');showTab('assign');$('hwAssignButton').focus();say('請設定新期限，再點選預覽及選擇作業題目。');});}else{button('取消指派',async()=>{if(!confirm(`確定取消 ${name} 的作業？已儲存作答及錄音保留。`))return;const reason=prompt('取消原因（選填）','');if(reason===null)return;if(!confirm('確認停止學生使用此份作業？'))return;await manage('cancel',reason,null,null);});if(['assigned','in_progress'].includes(x.status))button('修改期限',async()=>{const local=t=>{const d=new Date(t);return new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,16);};const o=prompt('開放時間（YYYY-MM-DDTHH:mm）',local(x.opens_at));if(o===null)return;const d=prompt('截止時間（YYYY-MM-DDTHH:mm）',local(x.due_at));if(d===null)return;if(!dt(o)||!dt(d))throw Error('日期格式錯誤');await manage('dates',null,dt(o),dt(d));});}target.append(row);}
 
  }
 
