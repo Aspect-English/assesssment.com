@@ -3071,23 +3071,10 @@ let savedWritingQuestionKeys = new Set();
 let writingCurrentPartKey = null;
 
 function getWritingPartKey(question, index) {
-  if (
-    question?.type === "write_sentence" ||
-    index <= 4
-  ) {
-    return "writing_part_1";
-  }
-
-  if (
-    question?.type ===
-      "respond_written_request" ||
-    index === 5 ||
-    index === 6
-  ) {
-    return "writing_part_2";
-  }
-
-  return "writing_part_3";
+  if (question?.type === "write_sentence") return "writing_part_1";
+  if (question?.type === "respond_written_request") return "writing_part_2_" + index;
+  if (question?.type === "opinion_essay") return "writing_part_3_" + index;
+  return index <= 4 ? "writing_part_1" : index <= 6 ? "writing_part_2_" + index : "writing_part_3_" + index;
 }
 
 function stopWritingCountdown() {
@@ -3143,34 +3130,9 @@ function ensureWritingPartCountdown(
   index
 ) {
   const partKey =
-    question.timerGroup ||
     getWritingPartKey(question, index);
 
-  let sharedSeconds =
-    Number(
-      question.sharedResponseSeconds || 0
-    );
-
-  // 舊資料備援
-  // 尚未設定 Supabase 共用時間時，
-  // 仍依 TOEIC Writing 標準時間運作。
-  if (sharedSeconds <= 0) {
-    if (
-      question.type === "write_sentence" ||
-      index <= 4
-    ) {
-      sharedSeconds = 8 * 60;
-    } else if (
-      question.type ===
-        "respond_written_request" ||
-      index === 5 ||
-      index === 6
-    ) {
-      sharedSeconds = 20 * 60;
-    } else {
-      sharedSeconds = 30 * 60;
-    }
-  }
+  const sharedSeconds = partKey === "writing_part_1" ? 480 : partKey.startsWith("writing_part_2_") ? 600 : 1800;
 
   // 只有換到不同 timer_group 才重設時間。
   if (
@@ -3212,7 +3174,7 @@ function renderWritingQuestion(
   };
   const savedPartDirection = writingPartDirections[writingPart];
   writingDirections.textContent =
-    (savedPartDirection && savedPartDirection.text) ||
+    (writingPart === 2 ? fallbackDirections[2] : savedPartDirection && savedPartDirection.text) ||
     question.directions ||
     fallbackDirections[writingPart] ||
     "Read the question and write your response.";
@@ -3275,7 +3237,7 @@ function renderWritingQuestion(
 function getWritingPartNumber(question, index) {
   const key = getWritingPartKey(question, index);
   if (key === "writing_part_1") return 1;
-  if (key === "writing_part_2") return 2;
+  if (key.startsWith("writing_part_2_")) return 2;
   return 3;
 }
 
@@ -3287,7 +3249,7 @@ function getWritingDirectionFallback(part) {
     },
     2: {
       title: "Questions 6–7: Respond to a written request",
-      text: "Directions: In this part of the test, you will write a response to an e-mail. Your response will be scored on the quality and variety of your sentences, vocabulary, and organization.\n\nQuestions 6 and 7 share a total response time of 20 minutes in this practice test."
+      text: "Directions: In this part of the test, you will write a response to an e-mail. Your response will be scored on the quality and variety of your sentences, vocabulary, and organization.\n\nYou will have 10 minutes to read and answer each e-mail."
     },
     3: {
       title: "Question 8: Write an opinion essay",
@@ -3305,7 +3267,7 @@ function showWritingPartDirections(index) {
   const saved = writingPartDirections[part] || {};
   const fallback = getWritingDirectionFallback(part);
   writingDirectionsScreenTitle.textContent = saved.title || fallback.title;
-  writingDirectionsScreenText.textContent = saved.text || fallback.text;
+  writingDirectionsScreenText.textContent = part === 2 ? fallback.text : saved.text || fallback.text;
   showPage("writingDirectionsPage");
 }
 
@@ -3380,7 +3342,6 @@ async function handleWritingPartTimeout() {
   writingNextButton.disabled = true;
 
   const timedOutPartKey =
-    question.timerGroup ||
     getWritingPartKey(
       question,
       currentWritingQuestionIndex
@@ -3398,7 +3359,7 @@ async function handleWritingPartTimeout() {
     let skippedIndex = currentWritingQuestionIndex + 1;
     while (skippedIndex < writingQuestions.length) {
       const skippedQuestion = writingQuestions[skippedIndex];
-      const skippedPartKey = skippedQuestion.timerGroup || getWritingPartKey(skippedQuestion, skippedIndex);
+      const skippedPartKey = getWritingPartKey(skippedQuestion, skippedIndex);
       if (skippedPartKey !== timedOutPartKey) break;
       await saveWritingResponse(skippedQuestion, "");
       skippedIndex += 1;
@@ -3415,7 +3376,6 @@ async function handleWritingPartTimeout() {
         writingQuestions[nextIndex];
 
       const nextPartKey =
-        nextQuestion.timerGroup ||
         getWritingPartKey(
           nextQuestion,
           nextIndex
@@ -3497,7 +3457,7 @@ async function handleWritingSubmit() {
       return;
     }
 
-    const previousPartKey = question.timerGroup || getWritingPartKey(question, currentWritingQuestionIndex);
+    const previousPartKey = getWritingPartKey(question, currentWritingQuestionIndex);
     currentWritingQuestionIndex += 1;
 
     await updateCurrentQuestion(
@@ -3506,7 +3466,7 @@ async function handleWritingSubmit() {
     );
 
     const nextQuestion = writingQuestions[currentWritingQuestionIndex];
-    const nextPartKey = nextQuestion.timerGroup || getWritingPartKey(nextQuestion, currentWritingQuestionIndex);
+    const nextPartKey = getWritingPartKey(nextQuestion, currentWritingQuestionIndex);
     if (nextPartKey !== previousPartKey) {
       stopWritingCountdown();
       writingCurrentPartKey = null;
