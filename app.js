@@ -3203,7 +3203,15 @@ function renderWritingQuestion(
     const part2Text = [question.passage || "", question.promptText || ""]
       .filter((value, index, arr) => value && arr.indexOf(value) === index)
       .join("\n\n");
-    writingQuestionContent.textContent = part2Text;
+    if (question.passage && question.promptText && question.passage !== question.promptText) {
+      const mail = document.createElement("div");
+      mail.style.cssText = "border:1px solid #c8c3d6;border-radius:8px;overflow:hidden;white-space:pre-wrap;text-align:left";
+      const body = document.createElement("div"); body.textContent = question.passage;
+      body.style.cssText = "padding:18px;background:white;color:#222";
+      const instruction = document.createElement("div"); instruction.textContent = question.promptText;
+      instruction.style.cssText = "padding:14px;background:#e8e8f6;color:#222";
+      mail.append(body,instruction); writingQuestionContent.replaceChildren(mail);
+    } else writingQuestionContent.textContent = part2Text;
 
     // V5.19.2 允許老師只上傳完整 Email 題目圖片，因此 Part 2 必須顯示 image_url。
     if (question.promptImagePath) {
