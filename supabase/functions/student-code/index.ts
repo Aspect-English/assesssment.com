@@ -6,9 +6,12 @@ Deno.serve(async req=>{
  if(req.method!=='POST')return reply({error:'Method not allowed'},405);
  try{
  const {name,code,mode}=await req.json();
- if(typeof name!=='string'||name.length>80||typeof code!=='string'||! /^[a-f0-9]{24}$/i.test(code.trim())||!['exam','homework'].includes(mode))return reply({error:'姓名或代碼無效'},400);
+ if(typeof name!=='string'||name.length>80||typeof code!=='string'||! /^(?:[a-f0-9]{24}|[0-9]{6})$/i.test(code.trim())||!['exam','homework'].includes(mode))return reply({error:'姓名或代碼無效'},400);
  const url=Deno.env.get('SUPABASE_URL')!, key=Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, anon=Deno.env.get('SUPABASE_ANON_KEY')!;
  const admin=createClient(url,key,{auth:{persistSession:false,autoRefreshToken:false}});
+ const {data:allowed,error:limitError}=await admin.rpc('v9107_login_limit',{p_name:name});
+ if(limitError)return reply({error:'登入服務暫時無法使用'},503);
+ if(!allowed)return reply({error:'登入嘗試過多，請15分鐘後再試'},429);
  const {data:r,error}=await admin.rpc('v901d_lookup',{p_name:name,p_code:code,p_mode:mode});
  if(error||!r?.email)return reply({error:'姓名、代碼或權益無效'},403);
  const {data:link,error:le}=await admin.auth.admin.generateLink({type:'magiclink',email:r.email}); if(le||!link.properties?.hashed_token)throw Error('link');

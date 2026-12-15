@@ -39,7 +39,8 @@ const PdfReportService = {
 
     keys.forEach((key) => {
       const values = scores
-        .map((score) => Number(score?.[key]))
+        .filter(score => score?.[key] != null && score[key] !== "")
+        .map((score) => Number(score[key]))
         .filter(Number.isFinite);
 
       result[key] = values.length
@@ -56,13 +57,14 @@ const PdfReportService = {
   },
 
   estimateToeicScore(overall) {
+    if (overall == null || overall === "") return null;
     const value = Number(overall);
     if (!Number.isFinite(value)) return null;
     const bounded = Math.min(5, Math.max(0, value));
     return Math.round((((bounded / 5) * 200) / 10)) * 10;
   },
 
-  build({ session, responses, questions, scores, aiAssessments = [] }) {
+  build({ session, responses, questions, scores, aiAssessments = [], audioQr = {} }) {
     const qMap = new Map(
       questions.map((question) => [question.id, question])
     );
@@ -124,13 +126,20 @@ const PdfReportService = {
         imageHtml = `<img class="question-image" src="${this.e(url)}" alt="題目圖片"/>`;
       }
       const transcript = transcriptMap.get(response.id) || "";
+      const score = sMap.get(response.id);
+      const qr = (kind, label) => audioQr[`${response.id}:${kind}`] ? `<div class="qr"><img src="${this.e(audioQr[`${response.id}:${kind}`])}" alt="${label}"/><span>${label}（30 天）</span></div>` : `<div class="qr">${label}：未提供連結</div>`;
       return `<section class="question-detail">
+        <div class="muted">${this.e(session.student_name_snapshot || "")} · ${this.e(session.test_type || "")} · ${this.e(this.date(session.started_at))}</div>
         <h3>Question ${this.e(response.question_order)} — ${this.e(question?.question_code || response.question_code_snapshot || "")}</h3>
-        <div><strong>題目：</strong>${this.e(question?.title || question?.prompt || question?.passage || "題目內容未儲存")}</div>
+        <div><strong>題目：</strong>${this.e(question?.prompt || question?.passage || question?.title || "題目內容未儲存")}</div>
         ${question?.directions ? `<div><strong>Directions：</strong>${this.e(question.directions)}</div>` : ""}
         ${question?.passage && question?.prompt ? `<div>${this.e(question.passage)}</div>` : ""}
         ${imageHtml}
         <div class="answer"><strong>學生作答：</strong>${this.e(response.text_response || transcript || (response.recording_path ? "已提交錄音（尚無逐字稿）" : "未提供作答內容"))}</div>
+        <div class="qr-row">${qr("question", "題目音檔")}${qr("student", "學生錄音")}</div>
+        <div><strong>本題評分：</strong>${this.e(score?.overall ?? "未評分")}</div>
+        <div class="feedback"><strong>Teacher’s correction</strong></div>
+        <div class="feedback"><strong>Feedback</strong><div>${this.e(score?.teacher_comment || "")}</div></div>
       </section>`;
     }).join("");
 
@@ -138,7 +147,7 @@ const PdfReportService = {
 <html lang="zh-Hant">
 <head>
 <meta charset="utf-8">
-<title>${this.e(session.student_name_snapshot || "Student")} TOEIC Speaking Report</title>
+<title>${this.e(session.student_name_snapshot || "Student")} TOEIC Speaking &amp; Writing Report</title>
 <style>
 @page{size:A4;margin:14mm}
 *{box-sizing:border-box}
@@ -165,13 +174,14 @@ th:not(:first-child),td:not(:first-child){text-align:center}th:last-child,td:las
 .footer{margin-top:16px;padding-top:9px;display:flex;justify-content:space-between;color:#81798a;border-top:1px solid #ded7e7;font-size:7.5px}
 .notice{margin-bottom:12px;padding:9px;background:#f1ecf8;border-radius:8px;text-align:center}
 .question-detail{page-break-inside:avoid;break-inside:avoid;border:1px solid #e4dced;padding:12px;margin:12px 0;border-radius:8px}.question-detail h3{font-size:12px;margin:0 0 8px}.question-detail div{white-space:pre-wrap;overflow-wrap:anywhere;margin:5px 0}.question-image{display:block;max-width:100%;max-height:230px;object-fit:contain;margin:9px 0}.answer{padding:8px;background:#f7f3fc;border-radius:6px}
+.qr-row{display:flex;gap:24px}.qr{display:flex;flex-direction:column;align-items:center;font-size:10px}.qr img{width:90px;height:90px}.feedback{border:1px solid #ddd;min-height:65px;padding:8px}.question-detail{break-before:page;page-break-before:always;break-inside:auto;page-break-inside:auto}.question-detail .answer{white-space:pre-wrap;overflow-wrap:anywhere}
 @media print{.notice{display:none}}
 </style>
 </head>
 <body>
 <div class="notice">請在列印視窗選擇「另存為 PDF」。</div>
 <header class="header">
-  <div><div class="brand">ASPECT ENGLISH</div><h1>TOEIC Speaking Report</h1><div class="muted">Teacher-reviewed speaking assessment</div></div>
+  <div><div class="brand">ASPECT ENGLISH</div><h1>TOEIC Speaking &amp; Writing Report</h1><div class="muted">Teacher-reviewed assessment</div></div>
   <div class="hero"><span>Overall / 5</span><strong>${avg.overall ?? "—"}</strong><small>Estimated TOEIC ${totalScoreText}</small></div>
 </header>
 <section class="meta">
@@ -213,13 +223,21 @@ ${questionDetails}
 </html>`;
   },
 
-  export(data) {
+  async export(data) {
     const reportWindow = window.open("", "_blank");
     if (!reportWindow) {
       throw new Error("瀏覽器封鎖了報告視窗，請允許彈出式視窗。");
     }
+    reportWindow.document.body.textContent = "正在建立報告及音檔連結…";
+    const audioQr = {};
+    try {
+      const items = data.responses.flatMap(r => [{responseId:r.id,kind:"student"},{responseId:r.id,kind:"question"}]);
+      const {data:result,error} = await supabaseClient.functions.invoke("report-audio", {body:{items}});
+      if(error) throw error;
+      for(const [key,url] of Object.entries(result?.links || {})) audioQr[key] = await QRCode.toDataURL(url,{width:240,margin:4});
+    } catch(error) { console.warn("報告音檔連結未建立",error); }
     reportWindow.document.open();
-    reportWindow.document.write(this.build(data));
+    reportWindow.document.write(this.build({...data,audioQr}));
     reportWindow.document.close();
   }
 };

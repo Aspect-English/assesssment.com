@@ -598,6 +598,8 @@ Deno.serve(async (req) => {
                 responseRecord.question_order,
 
               transcript,
+              verification_transcript: verificationTranscript,
+              verification_warning: verificationWarning,
 
               transcription_model:
                 transcriptionModel,

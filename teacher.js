@@ -686,7 +686,7 @@ async function loadTeacherPortalData() {
 
     setConnectionStatus(
       "success",
-      "Supabase 已連線"
+      "系統連線正常"
     );
 
   } catch (error) {

@@ -1194,13 +1194,13 @@ const StudentRecordsModule = (() => {
     $("exportStudentReportButton")
       .addEventListener(
         "click",
-        () => {
+        async () => {
           if (!state.currentReportData) {
             return;
           }
 
           try {
-            PdfReportService.export(
+            await PdfReportService.export(
               state.currentReportData
             );
           } catch (error) {
