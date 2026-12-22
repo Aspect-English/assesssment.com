@@ -193,6 +193,8 @@ const StudentRecordsModule = (() => {
 
     return state.rows.filter((row) => {
       const session = row.session;
+      const audience=$("studentRecordAudience").value;
+      if(audience!=="all" && (audience==="test")!==Boolean(session.is_test)) return false;
 
       const searchText = [
         session.student_name_snapshot,
@@ -240,38 +242,15 @@ const StudentRecordsModule = (() => {
   }
 
   function renderSummary() {
-    const completed =
-      state.rows.filter(
-        (row) =>
-          row.derivedStatus ===
-          "completed"
-      ).length;
-
-    const inProgress =
-      state.rows.filter(
-        (row) =>
-          row.derivedStatus ===
-          "in_progress"
-      ).length;
-
-    $("studentRecordTotal")
-      .textContent =
-      state.rows.length;
-
-    $("studentRecordCompleted")
-      .textContent =
-      completed;
-
-    $("studentRecordInProgress")
-      .textContent =
-      inProgress;
-
-    $("studentResponseTotal")
-      .textContent =
-      state.responses.length;
+    const rows=getFilteredRows();
+    $("studentRecordTotal").textContent=rows.length;
+    $("studentRecordCompleted").textContent=rows.filter(r=>r.derivedStatus==="completed").length;
+    $("studentRecordInProgress").textContent=rows.filter(r=>r.derivedStatus==="in_progress").length;
+    $("studentResponseTotal").textContent=rows.reduce((n,r)=>n+r.responses.length,0);
   }
 
   function renderTable() {
+    renderSummary();
     const tbody =
       $("studentRecordsTableBody");
 
@@ -1152,6 +1131,7 @@ const StudentRecordsModule = (() => {
 
     state.initialized = true;
 
+    $("studentRecordAudience").addEventListener("change",renderTable);
     $("studentRecordSearch")
       .addEventListener(
         "input",

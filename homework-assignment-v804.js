@@ -2,7 +2,7 @@
 /* V8.0.4 teacher-only assignment panel. No student exam flow yet. */
 (()=>{
  const $=id=>document.getElementById(id); if(!$('hwAssignPanel'))return;
- let students=[], codeInfo=new Map(), codeError=false;
+ let students=[], codeInfo=new Map(), codeError=false, testIds=new Set(); const isTest=id=>testIds.has(id); const audience=(type,id)=>type==="all"||(type==="test"?isTest(id):!isTest(id));
  const translate=t=>({'Homework already assigned to this student':'此學生已被指派本週作業','Student entitlement missing or expires before due date':'學生權益不足或早於截止日','Invalid assignment dates':'作業日期無效','Already cancelled':'作業已取消','Selection no longer eligible':'題目已不符合條件，請重新預覽','Teacher permission required':'需要教師權限'}[String(t)]||String(t));
  const say=t=>{$('hwAssignMessage').textContent=t; if($('rc5HistoryMessage')) $('rc5HistoryMessage').textContent=t;};
  const showTab=name=>{document.querySelectorAll('[data-hw-page]').forEach(p=>p.hidden=p.dataset.hwPage!==name);document.querySelectorAll('[data-hw-tab]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.hwTab===name)));};
@@ -12,12 +12,12 @@
   if(typeof supabaseClient==='undefined'){say('Supabase client 未載入');return;}
   const {data,error}=await supabaseClient.rpc('hw_v804_students');
   if(error){say('學生清單讀取失敗：'+error.message);$('hwStudentMessage').textContent='學生清單讀取失敗：'+error.message;return false;}
-  students=data||[]; const result=await supabaseClient.rpc("v901d_student_code_list"); codeError=!!result.error; codeInfo=new Map((result.data||[]).map(x=>[x.student_id,x])); const sel=$('hwAssignStudent');const previous=sel.value;sel.replaceChildren();const blank=document.createElement('option');blank.value='';blank.textContent='請選擇學生';sel.append(blank);
-  for(const x of data||[]){const o=document.createElement('option');o.value=x.id;o.textContent=(x.display_name||'學生');sel.append(o);}
+  const marker=await supabaseClient.rpc('v9189_test_students_list');if(marker.error){say('學生類型讀取失敗：'+marker.error.message);return false;}testIds=new Set(marker.data||[]);students=data||[]; const result=await supabaseClient.rpc("v901d_student_code_list"); codeError=!!result.error; codeInfo=new Map((result.data||[]).map(x=>[x.student_id,x])); const sel=$('hwAssignStudent');const previous=sel.value;sel.replaceChildren();const blank=document.createElement('option');blank.value='';blank.textContent='請選擇學生';sel.append(blank);
+  for(const x of data||[]){const o=document.createElement('option');o.value=x.id;o.textContent=(isTest(x.id)?'測試｜':'')+(x.display_name||'學生');sel.append(o);}
   if(previous && students.some(x=>x.id===previous))sel.value=previous;
   const manage=$('hwManageStudent');const previousManage=manage.value;manage.replaceChildren();
   const mblank=document.createElement('option');mblank.value='';mblank.textContent='請選擇學生';manage.append(mblank);
-  for(const x of students){const o=document.createElement('option');o.value=x.id;o.textContent=(x.display_name||'學生');manage.append(o);}
+  for(const x of students){const o=document.createElement('option');o.value=x.id;o.textContent=(isTest(x.id)?'測試｜':'')+(x.display_name||'學生');manage.append(o);}
   if(previousManage && students.some(x=>x.id===previousManage))manage.value=previousManage;syncName();renderStudents();
   if(!data?.length)say('目前沒有學生帳號。請至學生管理新增學生。');
   await history();return true;
@@ -25,8 +25,8 @@
  async function history(){const set=Number(($('hwCurrentTitle')?.textContent||'').match(/\d+/)?.[0]);if(!set)return;
   const {data,error}=await supabaseClient.from('hw_v804_assignments').select('id,student_id,set_number,status,opens_at,due_at,cancel_reason').eq('set_number',set).order('created_at',{ascending:false}).limit(30);
   const target=$('hwAssignHistory');target.replaceChildren();if(error){say('指派紀錄讀取失敗：'+error.message);return;}
-  const filter=$('hwHistoryFilter').value; const visible=(data||[]).filter(x=>filter==='all'||(filter==='cancelled'?x.status==='cancelled':x.status!=='cancelled'));
-  const heading=document.createElement('strong');heading.textContent=`Homework ${set} 有效 ${data?.filter(x=>x.status!=='cancelled').length||0} 筆 · 已取消 ${data?.filter(x=>x.status==='cancelled').length||0} 筆（最近 30 筆）`;target.append(heading);
+  const filter=$('hwHistoryFilter').value; const scoped=(data||[]).filter(x=>audience($('hwHistoryAudience').value,x.student_id));const visible=scoped.filter(x=>filter==='all'||(filter==='cancelled'?x.status==='cancelled':x.status!=='cancelled'));
+  const heading=document.createElement('strong');heading.textContent=`Homework ${set} 有效 ${scoped.filter(x=>x.status!=='cancelled').length||0} 筆 · 已取消 ${scoped.filter(x=>x.status==='cancelled').length||0} 筆（最近 30 筆）`;target.append(heading);
   const labels={assigned:'尚未開始',in_progress:'作答中',submitted:'已繳交',reviewed:'已批改',cancelled:'已取消'};
   for(const x of visible){const row=document.createElement('div');row.className='v91-history-row';row.dataset.status=x.status;const name=students.find(s=>s.id===x.student_id)?.display_name||'未列於學生清單';const p=document.createElement('p');p.textContent=`${name}｜${labels[x.status]||x.status}｜截止 ${new Date(x.due_at).toLocaleString('zh-TW')}`;row.append(p);if(x.cancel_reason){const note=document.createElement('p');note.textContent='取消原因：'+x.cancel_reason;row.append(note);}
   const button=(label,fn)=>{const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=async()=>{b.disabled=true;try{await fn();}catch(e){say('操作失敗：'+translate(e.message||e));}finally{b.disabled=false;}};row.append(b);};
@@ -38,13 +38,13 @@
  function syncName(){const item=students.find(x=>x.id===$('hwManageStudent').value);$('hwStudentName').value=item?.display_name||'';}
  function renderStudents(){
   const q=$('hwStudentSearch').value.trim().toLowerCase();const rows=$('hwStudentRows');rows.replaceChildren();
-  const filtered=students.filter(x=>[x.display_name].some(v=>String(v||'').toLowerCase().includes(q)));
-  $('hwStudentCount').textContent=`${filtered.length} / ${students.length} 人`;
-  for(const x of filtered){const tr=document.createElement('tr');for(const value of [x.display_name||'未設定姓名',codeInfo.get(x.id)?.expires?new Date(codeInfo.get(x.id).expires).toLocaleString('zh-TW'):'—',codeError?'讀取失敗':!codeInfo.has(x.id)?'未發放':codeInfo.get(x.id).revoked?'已停用':Date.parse(codeInfo.get(x.id).expires)<=Date.now()?'已到期':'使用中']){const td=document.createElement('td');td.textContent=value;tr.append(td);}const td=document.createElement('td'),b=document.createElement('button');b.type='button';b.textContent='編輯';b.addEventListener('click',()=>{$('hwManageStudent').value=x.id;syncName();$('hwStudentMessage').textContent='';$('hwStudentName').focus();});const del=document.createElement('button');del.type='button';del.textContent='刪除';del.classList.add('student-delete');del.addEventListener('click',async e=>{e.stopPropagation();if(!confirm(`確定刪除（封存）「${x.display_name||'學生'}」？將撤銷代碼及作業權益，保留歷史紀錄。`))return;del.disabled=true;const m=$('d6StudentMsg');m.textContent='處理中…';try{const {error}=await supabaseClient.rpc('v901d_archive_student',{p_student:x.id});if(error)throw error;const ok=await refresh();m.textContent=ok?'學生已封存，歷史紀錄保留。':'已封存，請重新載入清單。';}catch(e){m.textContent='刪除失敗：'+(e.message||e);}finally{del.disabled=false;}});const actions=document.createElement('div');actions.className='student-row-actions';const done=document.createElement("button");done.type="button";done.textContent="已完成題目";done.onclick=()=>completed(x.id).catch(e=>alert(e.message));actions.append(b,done,del);td.append(actions);tr.append(td);rows.append(tr);}
+  const scoped=students.filter(x=>audience($('hwStudentAudience').value,x.id));const filtered=scoped.filter(x=>[x.display_name].some(v=>String(v||'').toLowerCase().includes(q)));
+  $('hwStudentCount').textContent=`${filtered.length} / ${scoped.length} 人`;
+  for(const x of filtered){const tr=document.createElement('tr');for(const value of [(isTest(x.id)?'測試｜':'')+(x.display_name||'未設定姓名'),codeInfo.get(x.id)?.expires?new Date(codeInfo.get(x.id).expires).toLocaleString('zh-TW'):'—',codeError?'讀取失敗':!codeInfo.has(x.id)?'未發放':codeInfo.get(x.id).revoked?'已停用':Date.parse(codeInfo.get(x.id).expires)<=Date.now()?'已到期':'使用中']){const td=document.createElement('td');td.textContent=value;tr.append(td);}const td=document.createElement('td'),b=document.createElement('button');b.type='button';b.textContent='編輯';b.addEventListener('click',()=>{$('hwManageStudent').value=x.id;syncName();$('hwStudentMessage').textContent='';$('hwStudentName').focus();});const del=document.createElement('button');del.type='button';del.textContent='刪除';del.classList.add('student-delete');del.addEventListener('click',async e=>{e.stopPropagation();if(!confirm(`確定刪除（封存）「${x.display_name||'學生'}」？將撤銷代碼及作業權益，保留歷史紀錄。`))return;del.disabled=true;const m=$('d6StudentMsg');m.textContent='處理中…';try{const {error}=await supabaseClient.rpc('v901d_archive_student',{p_student:x.id});if(error)throw error;const ok=await refresh();m.textContent=ok?'學生已封存，歷史紀錄保留。':'已封存，請重新載入清單。';}catch(e){m.textContent='刪除失敗：'+(e.message||e);}finally{del.disabled=false;}});const actions=document.createElement('div');actions.className='student-row-actions';const done=document.createElement("button");done.type="button";done.textContent="已完成題目";done.onclick=()=>completed(x.id).catch(e=>alert(e.message));actions.append(b,done,del);td.append(actions);tr.append(td);rows.append(tr);}
   if(!filtered.length){const tr=document.createElement('tr'),td=document.createElement('td');td.colSpan=4;td.textContent=q?'找不到符合的學生':'目前沒有學生';tr.append(td);rows.append(tr);}
  }
  document.addEventListener('d5-refresh-codes',async()=>{const r=await supabaseClient.rpc('v901d_student_code_list');codeError=!!r.error;codeInfo=new Map((r.data||[]).map(x=>[x.student_id,x]));renderStudents();});
- $('hwStudentSearch').addEventListener('input',renderStudents);
+ $('hwStudentSearch').addEventListener('input',renderStudents);$('hwStudentAudience').addEventListener('change',renderStudents);$('hwHistoryAudience').addEventListener('change',history);
  $('hwManageStudent').addEventListener('change',syncName);
  $('hwStudentReload').addEventListener('click',async()=>{if(await refresh())$('hwStudentMessage').textContent='學生清單已重新載入';});
  $('hwStudentRename').addEventListener('click',async()=>{

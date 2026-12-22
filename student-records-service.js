@@ -16,6 +16,7 @@ const StudentRecordsService = {
             "test_id_text",
             "test_type",
             "student_name_snapshot",
+            "is_test",
             "status",
             "current_question",
             "total_questions",
