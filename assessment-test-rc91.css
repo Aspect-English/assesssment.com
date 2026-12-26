@@ -1,0 +1,21 @@
+/* Styling applies to test-only controls, never the formal exam layout. */
+#rc91SpeakingControls[hidden],#rc91SpeakingControls [hidden],#rc91WritingFinish[hidden]{display:none!important}
+#rc91SpeakingControls{padding:12px 16px;background:#f6f2fb;border:1px solid #d9ccec;border-radius:12px;display:grid;gap:8px;color:#352652;min-width:0}
+.rc91-topline{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:14px}
+.rc91-topline span,.rc91-status{font-size:13px;color:#5b5268;margin:0;overflow-wrap:anywhere}
+.rc91-actions,.rc91-audios{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.rc91-actions button,#rc91WritingFinish,.rc91-audios button{font:inherit;font-size:14px;padding:9px 14px;border:1px solid transparent;border-radius:8px;cursor:pointer;font-weight:700;line-height:1.35}
+.rc91-primary{background:#6948b7;color:white}.rc91-secondary{background:white;color:#513789;border-color:#cbbbe7!important}.rc91-end{background:white;color:#9b3148;border-color:#e3c0c9!important}
+.rc91-actions button:disabled,#rc91WritingFinish:disabled,.rc91-audios button:disabled{opacity:.55;cursor:default}
+.rc91-audio{display:flex;align-items:center;gap:5px;font-size:12px;max-width:100%}
+.rc91-audio audio{width:190px;max-width:100%;height:30px}
+.rc91-audios details{font-size:13px;width:100%}.rc91-audios details p{white-space:pre-wrap;max-height:140px;overflow:auto;margin:6px 0;font-size:13px}
+.rc91-manual-test #speakingPage .assessment-body{grid-template-rows:auto minmax(140px,1fr) auto auto auto;overflow:auto}
+.rc91-manual-test #speakingPage .assessment-prompt-area{overflow:auto;min-height:100px;align-content:start}
+.rc91-manual-test #speakingPage .assessment-prompt-image{max-height:min(32vh,300px)}
+.rc91-manual-test #writingMainTimer{font-size:clamp(14px,2vw,20px)}
+.rc91-manual-test #writingPage .writing-navigation{gap:8px;display:flex;flex-wrap:wrap;justify-content:flex-end}
+.rc91-manual-test #rc91SpeakingControls{position:sticky;bottom:0;z-index:2}
+@media(max-width:600px){#rc91SpeakingControls{padding:8px}.rc91-audio audio{width:145px}.rc91-actions button{flex:1 1 auto}}
+
+.rc91-inter-end[hidden]{display:none!important}.rc91-inter-end{margin:8px;border-radius:8px;padding:9px 14px;font:inherit;font-weight:700;cursor:pointer}.rc91-manual-test .writing-interstitial-header strong::after{content:" · 測試版／不限時";font-size:.65em;color:#eee}

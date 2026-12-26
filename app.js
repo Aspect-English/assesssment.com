@@ -292,6 +292,7 @@ const testData = {
   studentName: "",
   testType: "",
   testTypeText: "",
+  manualFull: false,
   testId: "",
   startedAt: null,
   sessionId: null
@@ -464,6 +465,8 @@ startButton.addEventListener("click", async () => {
 
   testData.studentName = studentName;
   testData.testType = testType;
+  testData.manualFull = testType === "full" && window.StudentAccessV901.isManualFull?.() === true;
+  document.body.classList.toggle("rc91-manual-test", testData.manualFull);
 
   testData.testTypeText =
     testTypeSelect.options[
@@ -3134,6 +3137,13 @@ function ensureWritingPartCountdown(
 
   const sharedSeconds = partKey === "writing_part_1" ? 480 : partKey.startsWith("writing_part_2_") ? 600 : 1800;
 
+  if (testData.manualFull) {
+    stopWritingCountdown();
+    writingCurrentPartKey = partKey;
+    writingMainTimer.textContent = "不限時";
+    return;
+  }
+
   // 只有換到不同 timer_group 才重設時間。
   if (
     writingCurrentPartKey !== partKey
@@ -3235,8 +3245,9 @@ function renderWritingQuestion(
 
   ensureWritingPartCountdown(question, index);
 
-  writingNextButton.textContent =
-    index === total - 1 ? "Submit" : "Next";
+  writingNextButton.textContent = testData.manualFull
+    ? (index === total - 1 ? "儲存並結束測試" : "儲存並下一題")
+    : (index === total - 1 ? "Submit" : "Next");
 
   writingNextButton.disabled = false;
   writingAnswer.focus();
@@ -3437,6 +3448,7 @@ async function handleWritingPartTimeout() {
 }
 
 async function handleWritingSubmit() {
+  if (testData.manualFull) return window.AssessmentTestRC91.submitWriting();
   if (writingQuestionSubmitting) {
     return;
   }
@@ -3735,7 +3747,7 @@ window.addEventListener(
     } catch (error) {}
 
     if (
-      terminated &&
+      !testData.manualFull && terminated &&
       (
         pages.speaking?.classList.contains("active") ||
         pages.writing?.classList.contains("active")
@@ -4206,7 +4218,10 @@ async function startWritingAssessmentPhase(preloadedQuestions = null) {
   writingRemainingSeconds = 0;
 
   showPage("writing");
-  activateWritingSecurityMode();
+  if (testData.manualFull) {
+    writingSecurityActive = false;
+    writingSecurityNotice?.classList.add("hidden");
+  } else activateWritingSecurityMode();
 
   writingDirections.textContent = "Writing questions are loading...";
   writingQuestionContent.textContent = "題目載入中……";
@@ -4234,7 +4249,7 @@ async function startWritingAssessmentPhase(preloadedQuestions = null) {
 
     currentWritingQuestionIndex = 0;
 
-    await updateTestSessionState(testData.sessionId, {
+    if (!testData.manualFull) await updateTestSessionState(testData.sessionId, {
       status: "in_progress",
       currentQuestion: 0,
       totalQuestions: writingQuestions.length
@@ -4247,6 +4262,7 @@ async function startWritingAssessmentPhase(preloadedQuestions = null) {
     writingQuestionContent.textContent =
       error.message || "目前無法載入 Writing 題目，請通知工作人員。";
     writingMainTimer.textContent = "--:--";
+    if (testData.manualFull) throw error;
   }
 }
 
@@ -4257,6 +4273,11 @@ beginTestButton.addEventListener(
   "click",
   async () => {
     beginTestButton.disabled = true;
+
+    if (testData.manualFull) {
+      await window.AssessmentTestRC91.start();
+      return;
+    }
 
     // 正式測驗開始即啟用防切換模式。
     await activateAssessmentSecurityMode();
@@ -4371,6 +4392,8 @@ beginTestButton.addEventListener(
 
       assessmentStageText.textContent =
         "測驗發生錯誤，請通知工作人員。";
+      assessmentPromptText.textContent = String(error?.message || "無法初始化測驗") + "。請截圖並通知工作人員。";
+      assessmentPromptText.classList.remove("hidden");
 
       completedRecordingStatus.textContent =
         "測驗未完整完成";
@@ -4462,6 +4485,9 @@ restartTestButton.addEventListener(
 
     stopMediaStream();
 
+    window.AssessmentTestRC91?.reset();
+    testData.manualFull = false;
+    document.body.classList.remove("rc91-manual-test");
     studentNameInput.value = "";
     testTypeSelect.value = "";
 
