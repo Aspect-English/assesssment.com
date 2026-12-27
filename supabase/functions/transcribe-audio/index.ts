@@ -16,75 +16,34 @@ const json = (body: unknown, status = 200) =>
     },
   });
 
-function cleanText(value: unknown) {
-  if (typeof value !== "string") return "";
-  return value.replace(/\s+/g, " ").trim();
+// Audio is the only source of the student's words. Do not feed the full read-aloud
+// passage or invented example phrases to either recognition pass.
+const VERBATIM_PROMPT = "English exam candidate recording. Transcribe only what is spoken, in its original language. For English speech, output English, never a Chinese translation. Preserve every audible word in order, including repeated phrases, fillers, stutters, false starts, incomplete sentences, mispronounced or nonstandard wording and self-corrections. Do not correct grammar, complete sentences, insert a missing word, copy exam text, or add a summary. Listen through the end. Do not guess inaudible words.";
+const VERIFY_PROMPT = "Listen independently from start to finish. Return the actual spoken words, not a translation or a corrected answer. Keep the student's English in English. Include repeated words, hesitations, unfinished phrases, grammatical errors, and the final audible words. Omit words not heard.";
+
+function configureRecognition(form: FormData, model: string, prompt: string) {
+  form.append("model", model);
+  if (model === "gpt-transcribe") form.append("languages[]", "en");
+  else form.append("language", "en");
+  form.append("response_format", "json");
+  if (!model.includes("diarize")) form.append("prompt", prompt);
+  if (model === "gpt-transcribe" || /^gpt-4o-(?:mini-)?transcribe(?:$|-\d)/.test(model)) {
+    form.append("include[]", "logprobs");
+  }
 }
-
-function limitText(value: string, max = 5000) {
-  if (value.length <= max) return value;
-  return value.slice(0, max);
+function transcriptKey(text: string) {
+  return text.normalize("NFKC").toLowerCase().replace(/[\p{P}\p{S}]+/gu, " ").replace(/\s+/g, " ").trim();
 }
-
-function buildTranscriptionPrompt(question: any) {
-  if (!question) return "";
-
-  const questionType = cleanText(question.question_type);
-  const title = cleanText(question.title);
-  const directions = cleanText(question.directions);
-  const passage = cleanText(question.passage);
-  const prompt = cleanText(question.prompt);
-
-  const contextParts: string[] = [];
-
-  if (title) {
-    contextParts.push(`Title: ${title}`);
-  }
-
-  if (questionType) {
-    contextParts.push(`Question type: ${questionType}`);
-  }
-
-  // Read Aloud 最重要的是 passage。
-  if (questionType === "read_aloud") {
-    if (passage) {
-      contextParts.push(`Reference passage: ${passage}`);
-    }
-  } else {
-    // 其他題型依實際存在的資料提供情境。
-    if (directions) {
-      contextParts.push(`Directions: ${directions}`);
-    }
-
-    if (passage) {
-      contextParts.push(`Situation / provided information: ${passage}`);
-    }
-
-    if (prompt) {
-      contextParts.push(`Question / prompt: ${prompt}`);
-    }
-  }
-
-  if (!contextParts.length) return "";
-
-  const instruction = `
-Strict verbatim transcription of a TOEIC student's spoken English.
-Transcribe ALL audible words in chronological order, including repeated words,
-repeated phrases, fillers (um, uh), hesitations, false starts, incomplete phrases,
-and self-corrections. Never collapse repetitions, even if identical.
-For example, if the speaker says "is tapping, is tapping", write both occurrences.
-If the speaker says "is writing something on" twice, write it twice.
-Preserve nonstandard grammar verbatim, such as "they may discussing".
-Do not rewrite grammar, paraphrase, summarize, or insert missing words.
-Pay special attention to the final seconds; do not omit an audible ending.
-Only write words that are actually audible; never infer words from the question.
-${questionType === "read_aloud" && passage ? `Potential vocabulary only (not a script to copy): ${passage}` : ""}
-`;
-
-  return limitText(
-    instruction.replace(/\n[ \t]+/g, "\n").trim(),
-    6000,
-  );
+function predominantlyCjk(text: string) {
+  const cjk = (text.match(/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/gu) || []).length;
+  const latin = (text.match(/[a-z]/gi) || []).length;
+  return cjk > 0 && cjk * 2 >= latin;
+}
+function hasLowConfidence(result: any) {
+  const logs = Array.isArray(result?.logprobs) ? result.logprobs
+    .map((x: any) => x?.logprob).filter((x: unknown) => typeof x === "number" && Number.isFinite(x)) : [];
+  // Heuristic review flag only; token probabilities are not an accuracy score.
+  return logs.length >= 3 && logs.filter((x: number) => x < -1.5).length / logs.length >= 0.15;
 }
 
 Deno.serve(async (req) => {
@@ -106,12 +65,6 @@ Deno.serve(async (req) => {
 
     const openaiKey =
       Deno.env.get("OPENAI_API_KEY");
-
-    if (!openaiKey) {
-      throw new Error(
-        "OPENAI_API_KEY 尚未設定",
-      );
-    }
 
     const body = await req.json();
 
@@ -296,6 +249,7 @@ Deno.serve(async (req) => {
             question_order: record.question_order,
             transcript: confirmedText,
             transcription_model: "teacher_confirmed",
+            verification_warning: null,
             requested_by: userId,
             error_message: null,
           }, { onConflict: "response_id" })
@@ -304,15 +258,20 @@ Deno.serve(async (req) => {
         return json({ transcript: confirmedText, assessment: saved, confirmed: true });
       }
 
+      // Do not accidentally overwrite teacher-confirmed text on a background or stale request.
+      const {data: previous, error: previousError} = await admin.from("ai_assessments")
+        .select("transcription_model").eq("response_id", record.id).maybeSingle();
+      if (previousError) throw previousError;
+      if (previous?.transcription_model === "teacher_confirmed" && body?.replaceConfirmed !== true) {
+        return json({error:"已有老師核對版，請明確確認後再重新轉換。"},409);
+      }
       responseRecord = record;
 
       console.log(
         "STEP 5: response record found",
       );
 
-      // V5.9.0：
-      // 用 responses.question_id 尋找 question_bank，
-      // 取得題目內容作為 speech recognition context。
+      // Keep question metadata for diagnostics only; never use the prompt as a transcription source.
       if (record.question_id) {
         const {
           data: question,
@@ -427,6 +386,7 @@ Deno.serve(async (req) => {
       );
     }
 
+    if (!openaiKey) throw new Error("OPENAI_API_KEY 尚未設定");
     if (audioBlob.size > 25 * 1024 * 1024) {
       throw new Error("錄音檔超過 25 MB，請先壓縮或分段處理。");
     }
@@ -458,42 +418,7 @@ Deno.serve(async (req) => {
       ),
     );
 
-    form.append(
-      "model",
-      transcriptionModel,
-    );
-
-    form.append(
-      "language",
-      "en",
-    );
-
-    const transcriptionPrompt =
-      buildTranscriptionPrompt(questionRecord) ||
-      `Strict verbatim English transcription. Preserve every audible repetition, filler, false start, and grammatical error. Never merge repeated phrases or omit audible final words. Do not invent words.`;
-
-    if (transcriptionPrompt) {
-      form.append(
-        "prompt",
-        transcriptionPrompt,
-      );
-
-      console.log(
-        "STEP 7A: question-aware prompt attached",
-        {
-          questionCode:
-            questionRecord?.question_code,
-          questionType:
-            questionRecord?.question_type,
-          promptLength:
-            transcriptionPrompt.length,
-        },
-      );
-    } else {
-      console.log(
-        "STEP 7A: no question context; using audio only",
-      );
-    }
+    configureRecognition(form, transcriptionModel, VERBATIM_PROMPT);
 
     const response =
       await fetch(
@@ -505,6 +430,7 @@ Deno.serve(async (req) => {
               `Bearer ${openaiKey}`,
           },
           body: form,
+          signal: AbortSignal.timeout(60000),
         },
       );
 
@@ -539,34 +465,36 @@ Deno.serve(async (req) => {
       );
     }
 
-    // 若要啟用二次辨識，設定環境變數 TRANSCRIPTION_SECOND_PASS=true。
-    // 第二次採不含題目提示的辨識，僅供老師比對，不自動合併或改寫學生原話。
+    // Keep the two recognition results independent, never concatenate/rewrite them.
+    const warnings: string[] = [];
+    if (predominantlyCjk(transcript)) warnings.push("主要辨識結果出現非預期的中文／日文文字，請播放錄音確認是否為翻譯或實際語音。");
+    if (hasLowConfidence(result)) warnings.push("部分語音辨識信心偏低，請核對漏字與重複字句。");
     let verificationTranscript: string | null = null;
-    let verificationWarning: string | null = null;
     if (responseRecord && Deno.env.get("TRANSCRIPTION_SECOND_PASS") === "true") {
-      console.log("STRICT VERBATIM: second pass started");
       try {
         const verificationForm = new FormData();
-        verificationForm.append("file", new File([audioBlob], filename, { type: audioBlob.type || "audio/webm" }));
-        verificationForm.append("model", transcriptionModel);
-        verificationForm.append("language", "en");
+        verificationForm.append("file", new File([audioBlob], filename, {type: audioBlob.type || "audio/webm"}));
+        const verificationModel = Deno.env.get("TRANSCRIPTION_VERIFICATION_MODEL") || transcriptionModel;
+        configureRecognition(verificationForm, verificationModel, VERIFY_PROMPT);
         const verificationResponse = await fetch("https://api.openai.com/v1/audio/transcriptions", {
-          method: "POST",
-          headers: { Authorization: `Bearer ${openaiKey}` },
-          body: verificationForm,
+          method:"POST", headers:{Authorization:`Bearer ${openaiKey}`}, body:verificationForm,
+          signal: AbortSignal.timeout(60000)
         });
         const verificationResult = await verificationResponse.json();
-        if (!verificationResponse.ok) throw new Error(verificationResult?.error?.message || "Second pass failed");
+        if (!verificationResponse.ok) throw new Error("Second pass failed");
         verificationTranscript = String(verificationResult?.text || "").trim() || null;
-        console.log("STRICT VERBATIM: second pass completed", verificationTranscript?.length || 0);
-        if (verificationTranscript && verificationTranscript !== transcript) {
-          verificationWarning = "兩次辨識結果不同，請老師播放原始錄音核對。";
+        if (!verificationTranscript) warnings.push("第二次辨識沒有文字，請播放原始錄音核對。");
+        else {
+          if (predominantlyCjk(verificationTranscript)) warnings.push("第二次辨識出現非預期的中文／日文文字；請勿當成英文逐字稿。");
+          if (transcriptKey(verificationTranscript) !== transcriptKey(transcript)) warnings.push("兩次辨識結果不同，請老師播放原始錄音核對。");
+          if (hasLowConfidence(verificationResult)) warnings.push("第二次辨識部分語音信心偏低。");
         }
       } catch (verificationError) {
         console.warn("SECOND PASS WARNING:", verificationError);
-        verificationWarning = "第二次辨識未成功；已保留第一次結果。";
+        warnings.push("第二次辨識未成功；已保留第一次結果。");
       }
     }
+    const verificationWarning = warnings.join(" ") || null;
 
     let assessment = null;
 
@@ -575,6 +503,12 @@ Deno.serve(async (req) => {
       admin &&
       userId
     ) {
+      const {data: latest, error: latestError} = await admin.from("ai_assessments")
+        .select("transcription_model").eq("response_id", responseRecord.id).maybeSingle();
+      if (latestError) throw latestError;
+      if (latest?.transcription_model === "teacher_confirmed" && body?.replaceConfirmed !== true) {
+        return json({error:"辨識期間已有老師核對版，請重新載入。"},409);
+      }
       const {
         data: saved,
         error: saveError,
@@ -635,11 +569,10 @@ Deno.serve(async (req) => {
       assessment,
       verificationTranscript,
       verificationWarning,
-      transcriptionMode: "strict_verbatim",
+      transcriptionMode: "strict_verbatim_rc93",
 
-      // 方便我們測試 V5.9.0 是否真的抓到題目 context。
-      contextUsed:
-        Boolean(questionRecord),
+      // RC9.3 never sends the reference passage to the transcription API.
+      contextUsed: false,
 
       questionCode:
         questionRecord?.question_code ||

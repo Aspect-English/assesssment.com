@@ -79,7 +79,7 @@ const PdfReportService = {
       ? "— / 200"
       : `${estimatedToeicScore} / 200`;
     const transcriptMap = new Map(
-      (aiAssessments || []).map((item) => [item.response_id, item.transcript || ""])
+      (aiAssessments || []).map((item) => [item.response_id, item])
     );
     const teachers = [
       ...new Set(
@@ -125,19 +125,29 @@ const PdfReportService = {
           : new URL(image.replace(/^\/+/, ""), new URL("./", window.location.href)).href;
         imageHtml = `<img class="question-image" src="${this.e(url)}" alt="題目圖片"/>`;
       }
-      const transcript = transcriptMap.get(response.id) || "";
+      const recognition = transcriptMap.get(response.id);
+      const transcript = recognition?.transcript || "";
+      const needsVerification = !response.text_response && transcript && recognition?.transcription_model !== "teacher_confirmed" && recognition?.verification_warning;
       const score = sMap.get(response.id);
       const qr = (kind, label) => audioQr[`${response.id}:${kind}`] ? `<div class="qr"><img src="${this.e(audioQr[`${response.id}:${kind}`])}" alt="${label}"/><span>${label}（30 天）</span></div>` : `<div class="qr">${label}：未提供連結</div>`;
       return `<section class="question-detail">
-        <div class="muted">${this.e(session.student_name_snapshot || "")} · ${this.e(session.test_type || "")} · ${this.e(this.date(session.started_at))}</div>
-        <h3>Question ${this.e(response.question_order)} — ${this.e(question?.question_code || response.question_code_snapshot || "")}</h3>
+        <header class="question-heading">
+          <div class="question-heading-text">
+            <div class="muted">${this.e(session.student_name_snapshot || "")} · ${this.e(question?.section_type === "writing" ? "Writing" : question?.section_type === "speaking" ? "Speaking" : session.test_type || "")} · ${this.e(this.date(session.started_at))}</div>
+            <h3>Question ${this.e(response.question_order)} — ${this.e(question?.question_code || response.question_code_snapshot || "")}</h3>
+          </div>
+          <div class="question-score${score?.overall == null || score.overall === "" ? " ungraded" : ""}">
+            <span>本題評分 · Overall</span>
+            <strong>${score?.overall == null || score.overall === "" ? "未評分" : this.e(score.overall) + " / 5"}</strong>
+          </div>
+        </header>
         <div><strong>題目：</strong>${this.e(question?.prompt || question?.passage || question?.title || "題目內容未儲存")}</div>
         ${question?.directions ? `<div><strong>Directions：</strong>${this.e(question.directions)}</div>` : ""}
         ${question?.passage && question?.prompt ? `<div>${this.e(question.passage)}</div>` : ""}
         ${imageHtml}
         <div class="answer"><strong>學生作答：</strong>${this.e(response.text_response || transcript || (response.recording_path ? "已提交錄音（尚無逐字稿）" : "未提供作答內容"))}</div>
+        ${needsVerification ? '<p class="muted">逐字稿為自動辨識，尚需依原始錄音核對。</p>' : ""}
         <div class="qr-row">${qr("question", "題目音檔")}${qr("student", "學生錄音")}</div>
-        <div><strong>本題評分：</strong>${this.e(score?.overall ?? "未評分")}</div>
         <div class="feedback"><strong>Teacher’s correction</strong></div>
         <div class="feedback"><strong>Feedback</strong><div>${this.e(score?.teacher_comment || "")}</div></div>
       </section>`;
@@ -175,7 +185,11 @@ th:not(:first-child),td:not(:first-child){text-align:center}th:last-child,td:las
 .notice{margin-bottom:12px;padding:9px;background:#f1ecf8;border-radius:8px;text-align:center}
 .question-detail{page-break-inside:avoid;break-inside:avoid;border:1px solid #e4dced;padding:12px;margin:12px 0;border-radius:8px}.question-detail h3{font-size:12px;margin:0 0 8px}.question-detail div{white-space:pre-wrap;overflow-wrap:anywhere;margin:5px 0}.question-image{display:block;max-width:100%;max-height:230px;object-fit:contain;margin:9px 0}.answer{padding:8px;background:#f7f3fc;border-radius:6px}
 .qr-row{display:flex;gap:24px}.qr{display:flex;flex-direction:column;align-items:center;font-size:10px}.qr img{width:90px;height:90px}.feedback{border:1px solid #ddd;min-height:65px;padding:8px}.question-detail{break-before:page;page-break-before:always;break-inside:auto;page-break-inside:auto}.question-detail .answer{white-space:pre-wrap;overflow-wrap:anywhere}
-@media print{.notice{display:none}}
+.question-heading{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;break-inside:avoid;page-break-inside:avoid;border-bottom:1px solid #ded7e7;padding:0 0 8px;margin-bottom:8px}
+.question-heading-text{flex:1 1 0;min-width:0}.question-heading-text h3{overflow-wrap:anywhere}
+.question-detail .question-score{flex:0 0 auto;max-width:42%;min-width:108px;margin:0;padding:8px 11px;text-align:center;border:1px solid #b5a3da;border-radius:8px;background:#f4efff;color:#51348c;white-space:normal}
+.question-score span,.question-score strong{display:block}.question-score span{font-size:9px;font-weight:700}.question-score strong{font-size:17px;line-height:1.3;margin-top:3px}.question-score.ungraded{background:#f7f7f9;color:#716a78;border-color:#d9d5df}.question-score.ungraded strong{font-size:13px}
+@media print{.notice{display:none}.question-score{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
 </style>
 </head>
 <body>

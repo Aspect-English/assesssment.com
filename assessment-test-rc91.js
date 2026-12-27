@@ -254,10 +254,10 @@
       const key=String(q.id||q.code||q.order||"");
       if(!savedWritingQuestionKeys.has(key)){await saveWritingResponse(q,writingAnswer.value);savedWriting++;}
       if(currentWritingQuestionIndex===writingQuestions.length-1){await finishRecord(false,data.speakingQuestions.length+writingQuestions.length);return;}
-      const previous=getWritingPartKey(q,currentWritingQuestionIndex);
+      const previous=getWritingPartNumber(q,currentWritingQuestionIndex);
       const following=currentWritingQuestionIndex+1, newQ=writingQuestions[following];
       currentWritingQuestionIndex=following;
-      if(getWritingPartKey(newQ,following)!==previous){writingCurrentPartKey=null;showWritingPartDirections(following);}
+      if(getWritingPartNumber(newQ,following)!==previous){writingCurrentPartKey=null;showWritingPartDirections(following);}
       else renderWritingQuestion(newQ,following,writingQuestions.length);
     }catch(e){console.error("RC9.1 writing save",e);alert("本題儲存或結束失敗："+errText(e)+"。請重試，勿關閉頁面。");}
     finally{busy=false;writingQuestionSubmitting=false;controls();}

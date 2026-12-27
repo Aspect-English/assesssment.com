@@ -70,9 +70,11 @@ Deno.serve(async(req)=>{
    const suffix=["webm","mp4","m4a","mp3","wav","ogg"].includes(ext)?ext:"webm";
    const mime=audio.type||({"webm":"audio/webm","mp4":"audio/mp4","m4a":"audio/mp4","mp3":"audio/mpeg","wav":"audio/wav","ogg":"audio/ogg"} as Record<string,string>)[suffix];
    const form=new FormData();
-   form.append("file",new File([audio],"recording."+suffix,{type:mime}));form.append("model",Deno.env.get("OPENAI_TRANSCRIPTION_MODEL")||"gpt-4o-transcribe");
-   form.append("language","en");
-   form.append("prompt","Transcribe the audible English verbatim, including fillers, false starts, repeated words and grammatical errors. Never rewrite grammar or infer words from a question. Include the audible ending.");
+   form.append("file",new File([audio],"recording."+suffix,{type:mime}));const model=Deno.env.get("OPENAI_TRANSCRIPTION_MODEL")||"gpt-4o-transcribe";
+   form.append("model",model);
+   if(model==="gpt-transcribe")form.append("languages[]","en");else form.append("language","en");
+   form.append("response_format","json");
+   if(!model.includes("diarize"))form.append("prompt","English exam candidate recording. Return spoken words in the original language, never translate English into Chinese. Preserve audible repeated phrases, fillers, stutters, false starts, incomplete sentences, nonstandard grammar, self-corrections and final words. Never add words, rewrite the answer, summarize or copy question text. Do not guess inaudible words.");
    const response=await fetch("https://api.openai.com/v1/audio/transcriptions",{method:"POST",headers:{Authorization:"Bearer "+openai},body:form,signal:AbortSignal.timeout(100000)});
    const result=await response.json();
    if(!response.ok)return json({error:"逐字稿服務未成功，請確認 OpenAI API 設定或稍後再試"},502);

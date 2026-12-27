@@ -389,6 +389,7 @@ function showPage(pageName) {
   });
 
   pages[pageName].classList.add("active");
+  document.body.classList.toggle("rc93-exam-viewport", ["speaking", "writing", "writingStart", "writingDirectionsPage"].includes(pageName));
 
   window.scrollTo({
     top: 0,
@@ -3360,6 +3361,7 @@ async function handleWritingPartTimeout() {
   writingQuestionSubmitting = true;
   writingNextButton.disabled = true;
 
+  const timedOutPart = getWritingPartNumber(question, currentWritingQuestionIndex);
   const timedOutPartKey =
     getWritingPartKey(
       question,
@@ -3428,7 +3430,11 @@ async function handleWritingPartTimeout() {
       currentWritingQuestionIndex + 1
     );
 
-    showWritingPartDirections(currentWritingQuestionIndex);
+    if (getWritingPartNumber(writingQuestions[nextIndex], nextIndex) !== timedOutPart) {
+      showWritingPartDirections(nextIndex);
+    } else {
+      renderWritingQuestion(writingQuestions[nextIndex], nextIndex, writingQuestions.length);
+    }
 
   } catch (error) {
     console.error(
@@ -3477,7 +3483,7 @@ async function handleWritingSubmit() {
       return;
     }
 
-    const previousPartKey = getWritingPartKey(question, currentWritingQuestionIndex);
+    const previousPart = getWritingPartNumber(question, currentWritingQuestionIndex);
     currentWritingQuestionIndex += 1;
 
     await updateCurrentQuestion(
@@ -3486,8 +3492,8 @@ async function handleWritingSubmit() {
     );
 
     const nextQuestion = writingQuestions[currentWritingQuestionIndex];
-    const nextPartKey = getWritingPartKey(nextQuestion, currentWritingQuestionIndex);
-    if (nextPartKey !== previousPartKey) {
+    const nextPart = getWritingPartNumber(nextQuestion, currentWritingQuestionIndex);
+    if (nextPart !== previousPart) {
       stopWritingCountdown();
       writingCurrentPartKey = null;
       showWritingPartDirections(currentWritingQuestionIndex);
