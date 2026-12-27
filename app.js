@@ -3178,6 +3178,8 @@ function renderWritingQuestion(
   const writingPart = question.type === "write_sentence" ? 1
     : question.type === "respond_written_request" ? 2
     : question.type === "opinion_essay" ? 3 : null;
+  const questionPanel = writingQuestionImage.closest(".writing-question-panel");
+  if (questionPanel) questionPanel.dataset.writingPart = String(writingPart || "");
   const fallbackDirections = {
     1: "Directions: Write ONE sentence based on the picture. Use the TWO words or phrases under the picture. You may change the forms of the words and you may use them in any order.",
     2: "Directions: Read the information below. You will have 10 minutes to read and answer each e-mail.",
@@ -3251,7 +3253,8 @@ function renderWritingQuestion(
     : (index === total - 1 ? "Submit" : "Next");
 
   writingNextButton.disabled = false;
-  writingAnswer.focus();
+  if (questionPanel) questionPanel.scrollTop = 0;
+  writingAnswer.focus({ preventScroll: true });
 }
 
 function getWritingPartNumber(question, index) {
