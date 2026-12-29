@@ -193,6 +193,8 @@ const StudentRecordsModule = (() => {
 
     return state.rows.filter((row) => {
       const session = row.session;
+      const audience=$("studentRecordAudience").value;
+      if(audience!=="all" && (audience==="test")!==Boolean(session.is_test)) return false;
 
       const searchText = [
         session.student_name_snapshot,
@@ -240,38 +242,15 @@ const StudentRecordsModule = (() => {
   }
 
   function renderSummary() {
-    const completed =
-      state.rows.filter(
-        (row) =>
-          row.derivedStatus ===
-          "completed"
-      ).length;
-
-    const inProgress =
-      state.rows.filter(
-        (row) =>
-          row.derivedStatus ===
-          "in_progress"
-      ).length;
-
-    $("studentRecordTotal")
-      .textContent =
-      state.rows.length;
-
-    $("studentRecordCompleted")
-      .textContent =
-      completed;
-
-    $("studentRecordInProgress")
-      .textContent =
-      inProgress;
-
-    $("studentResponseTotal")
-      .textContent =
-      state.responses.length;
+    const rows=getFilteredRows();
+    $("studentRecordTotal").textContent=rows.length;
+    $("studentRecordCompleted").textContent=rows.filter(r=>r.derivedStatus==="completed").length;
+    $("studentRecordInProgress").textContent=rows.filter(r=>r.derivedStatus==="in_progress").length;
+    $("studentResponseTotal").textContent=rows.reduce((n,r)=>n+r.responses.length,0);
   }
 
   function renderTable() {
+    renderSummary();
     const tbody =
       $("studentRecordsTableBody");
 
@@ -580,6 +559,8 @@ const StudentRecordsModule = (() => {
     if (deleteButton) deleteButton.classList.toggle("hidden", portalState?.auth?.profile?.role !== "admin");
     const exportButton =
       $("exportStudentReportButton");
+    const addMissingButton = $("rc102AddMissingResponse");
+    if (addMissingButton) addMissingButton.dataset.sessionId = session.id;
 
     exportButton.disabled = true;
     exportButton.textContent =
@@ -723,7 +704,7 @@ const StudentRecordsModule = (() => {
               "口說作答";
 
             return `
-              <article class="record-response-card">
+              <article class="record-response-card" data-rc8-question>
 
                 <div class="record-response-heading">
 
@@ -755,6 +736,10 @@ const StudentRecordsModule = (() => {
                     )}
                   </span>
 
+                </div>
+
+                <div class="manual-edit-row" style="display:flex;justify-content:flex-end;margin:8px 0">
+                  <button type="button" class="transcript-button" data-manual-edit-response="${escapeHtml(response.id)}">補登／編輯作答</button>
                 </div>
 
                 ${imageMarkup(question)}
@@ -822,21 +807,27 @@ const StudentRecordsModule = (() => {
                       class="transcript-button"
                       type="button"
                       data-transcribe-response="${escapeHtml(response.id)}"
-                      ${audioUrl ? "" : "disabled"}
+                      ${response.recording_path ? "" : "disabled"}
                     >
                       ${aiAssessment?.transcript ? "重新轉換" : "轉換逐字稿"}
                     </button>
                   </div>
                   <div class="transcript-status ${aiAssessment?.transcript ? "completed" : "idle"}" data-transcript-status>
-                    ${aiAssessment?.transcript ? "已儲存逐字稿" : (audioUrl ? "尚未轉換" : "此題沒有可用錄音") }
+                    ${aiAssessment?.transcription_model === "teacher_confirmed" ? "老師已核對" : aiAssessment?.transcript ? "已儲存逐字稿（自動辨識）" : (audioUrl ? "尚未轉換" : "此題沒有可用錄音") }
                   </div>
                   <div class="transcript-text ${aiAssessment?.transcript ? "" : "hidden"}" data-transcript-text>
                     ${escapeHtml(aiAssessment?.transcript || "")}
                   </div>
-                  <div data-verification-panel hidden style="margin-top:12px;padding:12px;border:1px solid #c5b8e9;border-radius:8px;white-space:pre-wrap;overflow-wrap:anywhere">
+                  <details style="margin-top:10px">
+                    <summary>老師核對／修正逐字稿</summary>
+                    <p style="font-size:13px">依原始錄音修正辨識錯誤，保留學生的文法與重複用詞。</p>
+                    <textarea data-confirm-text rows="5" maxlength="20000" style="width:100%;box-sizing:border-box;font:inherit;resize:vertical" aria-label="老師核對逐字稿">${escapeHtml(aiAssessment?.transcript || "")}</textarea>
+                    <button type="button" class="transcript-button" data-confirm-transcript="${escapeHtml(response.id)}" ${response.recording_path ? "" : "disabled"}>儲存核對版</button>
+                  </details>
+                  <div data-verification-panel ${aiAssessment?.verification_transcript || aiAssessment?.verification_warning ? "" : "hidden"} style="margin-top:12px;padding:12px;border:1px solid #c5b8e9;border-radius:8px;white-space:pre-wrap;overflow-wrap:anywhere">
                     <strong>第二次辨識（供核對，不會自動取代正式逐字稿）</strong>
-                    <p data-verification-warning></p>
-                    <div data-verification-text></div>
+                    <p data-verification-warning>${escapeHtml(aiAssessment?.verification_warning || "")}</p>
+                    <div data-verification-text>${escapeHtml(aiAssessment?.verification_transcript || "沒有第二次辨識結果")}</div>
                   </div>
                 </div>
 
@@ -860,7 +851,7 @@ const StudentRecordsModule = (() => {
                           <option value="">—</option>
                           ${[0,1,2,3,4,5].map((value) => `
                             <option value="${value}" ${
-                              Number(score?.[key]) === value ? "selected" : ""
+                              score?.[key] != null && Number(score[key]) === value ? "selected" : ""
                             }>${value}</option>
                           `).join("")}
                         </select>
@@ -888,6 +879,7 @@ const StudentRecordsModule = (() => {
           }
         ).join("");
 
+      window.RC8Review?.mount(list);
       list.querySelectorAll("[data-transcribe-response]").forEach((button) => {
         button.addEventListener("click", async () => {
           const responseId = button.dataset.transcribeResponse;
@@ -895,6 +887,14 @@ const StudentRecordsModule = (() => {
           const status = panel.querySelector("[data-transcript-status]");
           const text = panel.querySelector("[data-transcript-text]");
 
+          const confirmed = aiMap.get(responseId)?.transcription_model === "teacher_confirmed";
+          if (confirmed && !window.confirm("本題已有老師核對版，確定重新辨識並取代目前逐字稿？")) return;
+          const confirmButton = panel.querySelector("[data-confirm-transcript]");
+          const draft = panel.querySelector("[data-confirm-text]");
+          if (draft.value.trim() !== String(aiMap.get(responseId)?.transcript || "").trim() &&
+              !window.confirm("核對欄有尚未儲存的文字，確定重新辨識？")) return;
+          if (confirmButton) confirmButton.disabled = true;
+          draft.readOnly = true;
           button.disabled = true;
           button.textContent = "轉換中……";
           status.className = "transcript-status processing";
@@ -902,12 +902,13 @@ const StudentRecordsModule = (() => {
 
           try {
             const result =
-              await TranscriptionService.transcribeResponse(responseId);
+              await TranscriptionService.transcribeResponse(responseId, {replaceConfirmed: confirmed});
 
             text.textContent = result.transcript;
+            draft.value = result.transcript;
             text.classList.remove("hidden");
             status.className = "transcript-status completed";
-            status.textContent = "逐字稿已轉換並儲存";
+            status.textContent = result.verificationWarning ? "已儲存辨識結果｜建議核對" : "逐字稿已轉換並儲存";
             button.textContent = "重新轉換";
             const verificationPanel = panel.querySelector("[data-verification-panel]");
             if (verificationPanel) {
@@ -922,10 +923,12 @@ const StudentRecordsModule = (() => {
             aiMap.set(responseId, {
               ...existing,
               ...(result.assessment || {}),
-              transcript: result.transcript
+              transcript: result.transcript,
+              verification_transcript: result.verificationTranscript,
+              verification_warning: result.verificationWarning
             });
 
-            if (state.currentReportData) {
+            if (state.currentReportData?.session?.id === sessionId) {
               state.currentReportData.aiAssessments =
                 [...aiMap.values()];
             }
@@ -937,7 +940,41 @@ const StudentRecordsModule = (() => {
             button.textContent = "重新嘗試";
           } finally {
             button.disabled = false;
+            draft.readOnly = false;
+            if (confirmButton) confirmButton.disabled = false;
           }
+        });
+      });
+
+      list.querySelectorAll("[data-confirm-transcript]").forEach(button => {
+        button.addEventListener("click", async () => {
+          const responseId = button.dataset.confirmTranscript;
+          const panel = button.closest("[data-transcript-panel]");
+          const input = panel.querySelector("[data-confirm-text]");
+          const status = panel.querySelector("[data-transcript-status]");
+          const convert = panel.querySelector("[data-transcribe-response]");
+          const transcript = input.value.trim();
+          if (!transcript) { status.textContent = "請輸入核對後的逐字稿。"; return; }
+          if (!window.confirm("確定儲存老師核對版？匯出報告會使用此版本。")) return;
+          const wasDisabled = convert.disabled;
+          button.disabled = true; convert.disabled = true; input.readOnly = true;
+          try {
+            const result = await TranscriptionService.confirmResponse(responseId, transcript);
+            const text = panel.querySelector("[data-transcript-text]");
+            text.textContent = result.transcript; text.classList.remove("hidden");
+            status.className = "transcript-status completed";
+            status.textContent = "老師已核對";
+            const verificationPanel = panel.querySelector("[data-verification-panel]");
+            if (verificationPanel) {
+              verificationPanel.hidden = !result.assessment?.verification_transcript;
+              verificationPanel.querySelector("[data-verification-warning]").textContent = "老師已核對並儲存，第二次辨識僅保留供參考。";
+            }
+            aiMap.set(responseId, {...(aiMap.get(responseId) || {}), ...result.assessment, transcript:result.transcript});
+            if (state.currentReportData?.session?.id === sessionId) state.currentReportData.aiAssessments = [...aiMap.values()];
+          } catch (error) {
+            status.className = "transcript-status failed";
+            status.textContent = "核對版儲存失敗：" + (error.message || "請重試");
+          } finally { button.disabled = false; convert.disabled = wasDisabled; input.readOnly = false; }
         });
       });
 
@@ -1059,6 +1096,12 @@ const StudentRecordsModule = (() => {
             statusElement.textContent =
               `已儲存：${formatDateTime(saved.updated_at)}`;
 
+            // Refresh the report snapshot before export, not only the list.
+            scoreMap.set(responseId, saved);
+            if (state.currentReportData?.session?.id === sessionId) {
+              state.currentReportData.scores = [...scoreMap.values()];
+              exportButton.textContent = "匯出 PDF";
+            }
             await load(true);
           } catch (error) {
             console.error("儲存老師評分失敗：", error);
@@ -1149,6 +1192,7 @@ const StudentRecordsModule = (() => {
 
     state.initialized = true;
 
+    $("studentRecordAudience").addEventListener("change",renderTable);
     $("studentRecordSearch")
       .addEventListener(
         "input",
@@ -1191,13 +1235,13 @@ const StudentRecordsModule = (() => {
     $("exportStudentReportButton")
       .addEventListener(
         "click",
-        () => {
+        async () => {
           if (!state.currentReportData) {
             return;
           }
 
           try {
-            PdfReportService.export(
+            await PdfReportService.export(
               state.currentReportData
             );
           } catch (error) {
