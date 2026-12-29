@@ -100,9 +100,25 @@
     button.disabled = true;
     try {
       const row = {upload_id:crypto.randomUUID(),session_id:sessionId,question_id:question.id,question_code_snapshot:question.question_code,question_order:order,question_number:order,response_type:type,text_response:type === "text" ? text : null,recording_bucket:null,recording_path:null,mime_type:null,file_size:null,duration_seconds:null,upload_status:"uploaded",retry_count:0,answered_at:new Date().toISOString(),uploaded_at:new Date().toISOString(),updated_at:new Date().toISOString()};
-      const inserted = await supabaseClient.from("responses").insert(row).select("id").maybeSingle();
-      if (inserted.error || !inserted.data) throw inserted.error || new Error("缺少題目新增失敗");
-      const audit = await supabaseClient.from("response_edit_audit").insert({response_id:inserted.data.id,session_id:sessionId,action:"manual_add",reason,operator_id:window.portalState?.auth?.user?.id || null,operator_name:operatorName(),original_snapshot:{},new_snapshot:{...snapshot({...row,id:inserted.data.id}),question:{id:question.id,question_code:question.question_code,title:question.title,passage:question.passage,prompt:question.prompt}}});
+      const existing = await supabaseClient.from("responses").select("*").eq("session_id", sessionId).eq("question_order", order).maybeSingle();
+      if (existing.error) throw existing.error;
+      const before = existing.data ? snapshot(existing.data) : {};
+      let saved;
+      if (existing.data) {
+        const patch = {...row};
+        delete patch.upload_id;
+        delete patch.session_id;
+        delete patch.question_order;
+        delete patch.question_number;
+        const updated = await supabaseClient.from("responses").update(patch).eq("id", existing.data.id).select("id").maybeSingle();
+        if (updated.error || !updated.data) throw updated.error || new Error("缺少題目補登更新失敗");
+        saved = updated.data;
+      } else {
+        const inserted = await supabaseClient.from("responses").insert(row).select("id").maybeSingle();
+        if (inserted.error || !inserted.data) throw inserted.error || new Error("缺少題目新增失敗");
+        saved = inserted.data;
+      }
+      const audit = await supabaseClient.from("response_edit_audit").insert({response_id:saved.id,session_id:sessionId,action:"manual_add",reason,operator_id:window.portalState?.auth?.user?.id || null,operator_name:operatorName(),original_snapshot:before,new_snapshot:{...snapshot({...row,id:saved.id}),question:{id:question.id,question_code:question.question_code,title:question.title,passage:question.passage,prompt:question.prompt}}});
       if (audit.error) throw audit.error;
       alert("缺少題目已補登。請重新開啟學生紀錄確認並評分。");
       window.location.reload();

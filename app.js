@@ -292,6 +292,7 @@ const testData = {
   studentName: "",
   testType: "",
   testTypeText: "",
+  manualFull: false,
   testId: "",
   startedAt: null,
   sessionId: null
@@ -388,6 +389,7 @@ function showPage(pageName) {
   });
 
   pages[pageName].classList.add("active");
+  document.body.classList.toggle("rc93-exam-viewport", ["speaking", "writing", "writingStart", "writingDirectionsPage"].includes(pageName));
 
   window.scrollTo({
     top: 0,
@@ -441,6 +443,7 @@ function generateTestId() {
  * 首頁：進入設備測試
  */
 startButton.addEventListener("click", async () => {
+  if (!window.StudentAccessV901 || !(await window.StudentAccessV901.verifySelection())) return;
   const studentName =
     studentNameInput.value.trim();
 
@@ -463,6 +466,8 @@ startButton.addEventListener("click", async () => {
 
   testData.studentName = studentName;
   testData.testType = testType;
+  testData.manualFull = testType === "full" && window.StudentAccessV901.isManualFull?.() === true;
+  document.body.classList.toggle("rc91-manual-test", testData.manualFull);
 
   testData.testTypeText =
     testTypeSelect.options[
@@ -478,12 +483,18 @@ startButton.disabled = true;
 startButton.textContent = "正在建立測驗……";
 
 try {
-  const session = await createTestSession(
-    testData,
-    1
-  );
+  const resumable = await window.ResponseAutosave?.findActive?.(studentName, testType);
+  const session = resumable
+    ? {id:resumable.id, resumed:true, row:resumable}
+    : await createTestSession(testData, 1);
 
   testData.sessionId = session.id;
+  if (session.resumed) {
+    testData.testId = session.row.test_id_text || testData.testId;
+    testData.startedAt = session.row.started_at || testData.startedAt;
+    console.log("RC102：恢復未完成測驗", session.row);
+  }
+  window.ResponseAutosave?.activeSave?.({sessionId:testData.sessionId,studentName,testType});
 
   console.log(
     "Supabase Session ID：",
@@ -1402,7 +1413,22 @@ function getSpeakingQuestionDisplayTitle(question) {
 }
 
 
+async function ensureResponsePlaceholder(question, responseType) {
+  if (!testData.sessionId || !question?.order) return;
+  try {
+    const existing = await supabaseClient.from("responses").select("id").eq("session_id", testData.sessionId).eq("question_order", question.order).limit(1).maybeSingle();
+    if (existing.data?.id) return;
+    await supabaseClient.from("responses").insert({
+      upload_id:generateUUID(), session_id:testData.sessionId, question_id:question.id || null,
+      question_code_snapshot:question.code || null, question_order:question.order, question_number:question.order,
+      response_type:responseType, text_response:null, recording_bucket:responseType === "audio" ? "speaking-recordings" : null,
+      upload_status:"draft", retry_count:0, created_at:new Date().toISOString(), updated_at:new Date().toISOString()
+    });
+  } catch (error) { console.warn("RC103 建立作答草稿失敗", error); }
+}
+
 function renderAssessmentQuestion(question) {
+  ensureResponsePlaceholder(question, "audio");
   const isPart4FormalQuestion =
     Number(question?.part) === 4 &&
     question?.type === "respond_information";
@@ -3070,23 +3096,10 @@ let savedWritingQuestionKeys = new Set();
 let writingCurrentPartKey = null;
 
 function getWritingPartKey(question, index) {
-  if (
-    question?.type === "write_sentence" ||
-    index <= 4
-  ) {
-    return "writing_part_1";
-  }
-
-  if (
-    question?.type ===
-      "respond_written_request" ||
-    index === 5 ||
-    index === 6
-  ) {
-    return "writing_part_2";
-  }
-
-  return "writing_part_3";
+  if (question?.type === "write_sentence") return "writing_part_1";
+  if (question?.type === "respond_written_request") return "writing_part_2_" + index;
+  if (question?.type === "opinion_essay") return "writing_part_3_" + index;
+  return index <= 4 ? "writing_part_1" : index <= 6 ? "writing_part_2_" + index : "writing_part_3_" + index;
 }
 
 function stopWritingCountdown() {
@@ -3142,33 +3155,15 @@ function ensureWritingPartCountdown(
   index
 ) {
   const partKey =
-    question.timerGroup ||
     getWritingPartKey(question, index);
 
-  let sharedSeconds =
-    Number(
-      question.sharedResponseSeconds || 0
-    );
+  const sharedSeconds = partKey === "writing_part_1" ? 480 : partKey.startsWith("writing_part_2_") ? 600 : 1800;
 
-  // 舊資料備援
-  // 尚未設定 Supabase 共用時間時，
-  // 仍依 TOEIC Writing 標準時間運作。
-  if (sharedSeconds <= 0) {
-    if (
-      question.type === "write_sentence" ||
-      index <= 4
-    ) {
-      sharedSeconds = 8 * 60;
-    } else if (
-      question.type ===
-        "respond_written_request" ||
-      index === 5 ||
-      index === 6
-    ) {
-      sharedSeconds = 20 * 60;
-    } else {
-      sharedSeconds = 30 * 60;
-    }
+  if (testData.manualFull) {
+    stopWritingCountdown();
+    writingCurrentPartKey = partKey;
+    writingMainTimer.textContent = "不限時";
+    return;
   }
 
   // 只有換到不同 timer_group 才重設時間。
@@ -3192,6 +3187,7 @@ function renderWritingQuestion(
   index,
   total
 ) {
+  ensureResponsePlaceholder(question, "text");
   writingQuestionCounter.textContent =
     `Question ${index + 1} of ${total}`;
 
@@ -3199,6 +3195,15 @@ function renderWritingQuestion(
   writingWordCount.textContent = "0";
   // 每一題各自從空白答案開始建立 Undo / Redo 歷史。
   if (typeof resetWritingHistory === "function") resetWritingHistory();
+  // RC102：先從本機／雲端草稿恢復，且不覆蓋使用者已開始輸入的內容。
+  window.ResponseAutosave?.restore?.(testData.sessionId, question, writingAnswer).then((draft) => {
+    const remaining = Number(draft?.timer_remaining_seconds ?? draft?.timerRemainingSeconds);
+    if (remaining > 0 && !testData.manualFull && currentWritingQuestionIndex === index) {
+      stopWritingCountdown();
+      writingCurrentPartKey = getWritingPartKey(question, index);
+      startWritingPartCountdown(writingCurrentPartKey, remaining);
+    }
+  }).catch((error) => console.warn("恢復寫作暫存失敗", error));
 
   // Writing Part 1–3：優先使用老師後台設定的固定 Directions。
   const writingPart = question.type === "write_sentence" ? 1
@@ -3211,7 +3216,7 @@ function renderWritingQuestion(
   };
   const savedPartDirection = writingPartDirections[writingPart];
   writingDirections.textContent =
-    (savedPartDirection && savedPartDirection.text) ||
+    (writingPart === 2 ? fallbackDirections[2] : savedPartDirection && savedPartDirection.text) ||
     question.directions ||
     fallbackDirections[writingPart] ||
     "Read the question and write your response.";
@@ -3240,7 +3245,15 @@ function renderWritingQuestion(
     const part2Text = [question.passage || "", question.promptText || ""]
       .filter((value, index, arr) => value && arr.indexOf(value) === index)
       .join("\n\n");
-    writingQuestionContent.textContent = part2Text;
+    if (question.passage && question.promptText && question.passage !== question.promptText) {
+      const mail = document.createElement("div");
+      mail.style.cssText = "border:1px solid #c8c3d6;border-radius:8px;overflow:hidden;white-space:pre-wrap;text-align:left";
+      const body = document.createElement("div"); body.textContent = question.passage;
+      body.style.cssText = "padding:18px;background:white;color:#222";
+      const instruction = document.createElement("div"); instruction.textContent = question.promptText;
+      instruction.style.cssText = "padding:14px;background:#e8e8f6;color:#222";
+      mail.append(body,instruction); writingQuestionContent.replaceChildren(mail);
+    } else writingQuestionContent.textContent = part2Text;
 
     // V5.19.2 允許老師只上傳完整 Email 題目圖片，因此 Part 2 必須顯示 image_url。
     if (question.promptImagePath) {
@@ -3264,8 +3277,9 @@ function renderWritingQuestion(
 
   ensureWritingPartCountdown(question, index);
 
-  writingNextButton.textContent =
-    index === total - 1 ? "Submit" : "Next";
+  writingNextButton.textContent = testData.manualFull
+    ? (index === total - 1 ? "儲存並結束測試" : "儲存並下一題")
+    : (index === total - 1 ? "Submit" : "Next");
 
   writingNextButton.disabled = false;
   writingAnswer.focus();
@@ -3274,7 +3288,7 @@ function renderWritingQuestion(
 function getWritingPartNumber(question, index) {
   const key = getWritingPartKey(question, index);
   if (key === "writing_part_1") return 1;
-  if (key === "writing_part_2") return 2;
+  if (key.startsWith("writing_part_2_")) return 2;
   return 3;
 }
 
@@ -3286,7 +3300,7 @@ function getWritingDirectionFallback(part) {
     },
     2: {
       title: "Questions 6–7: Respond to a written request",
-      text: "Directions: In this part of the test, you will write a response to an e-mail. Your response will be scored on the quality and variety of your sentences, vocabulary, and organization.\n\nQuestions 6 and 7 share a total response time of 20 minutes in this practice test."
+      text: "Directions: In this part of the test, you will write a response to an e-mail. Your response will be scored on the quality and variety of your sentences, vocabulary, and organization.\n\nYou will have 10 minutes to read and answer each e-mail."
     },
     3: {
       title: "Question 8: Write an opinion essay",
@@ -3304,7 +3318,7 @@ function showWritingPartDirections(index) {
   const saved = writingPartDirections[part] || {};
   const fallback = getWritingDirectionFallback(part);
   writingDirectionsScreenTitle.textContent = saved.title || fallback.title;
-  writingDirectionsScreenText.textContent = saved.text || fallback.text;
+  writingDirectionsScreenText.textContent = part === 2 ? fallback.text : saved.text || fallback.text;
   showPage("writingDirectionsPage");
 }
 
@@ -3322,7 +3336,7 @@ function showWritingStartScreen() {
   showPage("writingStart");
 }
 
-writingStartContinueButton?.addEventListener("click", () => showWritingPartDirections(0));
+writingStartContinueButton?.addEventListener("click", () => showWritingPartDirections(currentWritingQuestionIndex));
 writingDirectionsContinueButton?.addEventListener("click", beginPendingWritingPart);
 writingDirectionsContinueButtonBottom?.addEventListener("click", beginPendingWritingPart);
 
@@ -3378,8 +3392,8 @@ async function handleWritingPartTimeout() {
   writingQuestionSubmitting = true;
   writingNextButton.disabled = true;
 
+  const timedOutPart = getWritingPartNumber(question, currentWritingQuestionIndex);
   const timedOutPartKey =
-    question.timerGroup ||
     getWritingPartKey(
       question,
       currentWritingQuestionIndex
@@ -3397,7 +3411,7 @@ async function handleWritingPartTimeout() {
     let skippedIndex = currentWritingQuestionIndex + 1;
     while (skippedIndex < writingQuestions.length) {
       const skippedQuestion = writingQuestions[skippedIndex];
-      const skippedPartKey = skippedQuestion.timerGroup || getWritingPartKey(skippedQuestion, skippedIndex);
+      const skippedPartKey = getWritingPartKey(skippedQuestion, skippedIndex);
       if (skippedPartKey !== timedOutPartKey) break;
       await saveWritingResponse(skippedQuestion, "");
       skippedIndex += 1;
@@ -3414,7 +3428,6 @@ async function handleWritingPartTimeout() {
         writingQuestions[nextIndex];
 
       const nextPartKey =
-        nextQuestion.timerGroup ||
         getWritingPartKey(
           nextQuestion,
           nextIndex
@@ -3448,7 +3461,11 @@ async function handleWritingPartTimeout() {
       currentWritingQuestionIndex + 1
     );
 
-    showWritingPartDirections(currentWritingQuestionIndex);
+    if (getWritingPartNumber(writingQuestions[nextIndex], nextIndex) !== timedOutPart) {
+      showWritingPartDirections(nextIndex);
+    } else {
+      renderWritingQuestion(writingQuestions[nextIndex], nextIndex, writingQuestions.length);
+    }
 
   } catch (error) {
     console.error(
@@ -3468,6 +3485,7 @@ async function handleWritingPartTimeout() {
 }
 
 async function handleWritingSubmit() {
+  if (testData.manualFull) return window.AssessmentTestRC91.submitWriting();
   if (writingQuestionSubmitting) {
     return;
   }
@@ -3496,7 +3514,7 @@ async function handleWritingSubmit() {
       return;
     }
 
-    const previousPartKey = question.timerGroup || getWritingPartKey(question, currentWritingQuestionIndex);
+    const previousPart = getWritingPartNumber(question, currentWritingQuestionIndex);
     currentWritingQuestionIndex += 1;
 
     await updateCurrentQuestion(
@@ -3505,8 +3523,8 @@ async function handleWritingSubmit() {
     );
 
     const nextQuestion = writingQuestions[currentWritingQuestionIndex];
-    const nextPartKey = nextQuestion.timerGroup || getWritingPartKey(nextQuestion, currentWritingQuestionIndex);
-    if (nextPartKey !== previousPartKey) {
+    const nextPart = getWritingPartNumber(nextQuestion, currentWritingQuestionIndex);
+    if (nextPart !== previousPart) {
       stopWritingCountdown();
       writingCurrentPartKey = null;
       showWritingPartDirections(currentWritingQuestionIndex);
@@ -3766,7 +3784,7 @@ window.addEventListener(
     } catch (error) {}
 
     if (
-      terminated &&
+      !testData.manualFull && terminated &&
       (
         pages.speaking?.classList.contains("active") ||
         pages.writing?.classList.contains("active")
@@ -3957,6 +3975,24 @@ writingAnswer?.addEventListener("input", () => {
   );
 });
 
+window.ResponseAutosave?.installLeaveWarning?.(() =>
+  isWritingPageActive() && !!testData.sessionId && !!writingAnswer?.value
+);
+
+// RC102：每 5 秒同步一次寫作草稿；本機暫存不等待網路。
+writingAnswer?.addEventListener("input", () => {
+  if (!testData.sessionId || !writingQuestions[currentWritingQuestionIndex]) return;
+  const question = writingQuestions[currentWritingQuestionIndex];
+  window.ResponseAutosave?.queue?.({
+    sessionId:testData.sessionId,
+    questionId:question.id || null,
+    questionOrder:question.order,
+    textResponse:writingAnswer.value,
+    currentQuestion:currentWritingQuestionIndex,
+    timerRemainingSeconds:writingRemainingSeconds
+  });
+});
+
 window.addEventListener("keydown", (event) => {
   if (!isWritingPageActive()) return;
   const key = String(event.key || "").toLowerCase();
@@ -3994,6 +4030,15 @@ async function saveWritingResponse(
   const text =
     String(answerText || "").trim();
 
+  await window.ResponseAutosave?.flush?.({
+    sessionId:testData.sessionId,
+    questionId:question.id || null,
+    questionOrder:question.order,
+    textResponse:text,
+    currentQuestion:currentWritingQuestionIndex,
+    timerRemainingSeconds:writingRemainingSeconds
+  });
+
   const uploadId = generateUUID();
 
   await saveResponse({
@@ -4023,6 +4068,7 @@ async function saveWritingResponse(
 
   const savedKey = String(question?.id || question?.code || question?.order || "");
   if (savedKey) savedWritingQuestionKeys.add(savedKey);
+  await window.ResponseAutosave?.markSubmitted?.(testData.sessionId, question.order);
 
   console.log("Writing 作答已儲存：", {
     question: question.code,
@@ -4237,18 +4283,23 @@ async function startWritingAssessmentPhase(preloadedQuestions = null) {
   writingRemainingSeconds = 0;
 
   showPage("writing");
-  activateWritingSecurityMode();
+  if (testData.manualFull) {
+    writingSecurityActive = false;
+    writingSecurityNotice?.classList.add("hidden");
+  } else activateWritingSecurityMode();
 
   writingDirections.textContent = "Writing questions are loading...";
   writingQuestionContent.textContent = "題目載入中……";
 
   try {
     if (!Array.isArray(preloadedQuestions) || !preloadedQuestions.length) {
-      const assessmentData = await loadWritingAssessmentQuestions();
-      writingQuestions = assessmentData.questions;
+      const cached = await window.ResponseAutosave?.getExam?.(testData.sessionId, testData.testType);
+      if (Array.isArray(cached?.writingQuestions) && cached.writingQuestions.length) writingQuestions = cached.writingQuestions;
+      else { const assessmentData = await loadWritingAssessmentQuestions(); writingQuestions = assessmentData.questions; }
     } else {
       writingQuestions = preloadedQuestions;
     }
+    window.ResponseAutosave?.rememberExam?.(testData.sessionId, testData.testType, {writingQuestions});
 
     try {
       const directionRows = await loadWritingDirections();
@@ -4264,8 +4315,12 @@ async function startWritingAssessmentPhase(preloadedQuestions = null) {
     }
 
     currentWritingQuestionIndex = 0;
+    const latestDraft = await window.ResponseAutosave?.latestDraft?.(testData.sessionId);
+    if (latestDraft && Number.isFinite(Number(latestDraft.current_question))) {
+      currentWritingQuestionIndex = Math.max(0, Math.min(writingQuestions.length - 1, Number(latestDraft.current_question)));
+    }
 
-    await updateTestSessionState(testData.sessionId, {
+    if (!testData.manualFull) await updateTestSessionState(testData.sessionId, {
       status: "in_progress",
       currentQuestion: 0,
       totalQuestions: writingQuestions.length
@@ -4278,6 +4333,7 @@ async function startWritingAssessmentPhase(preloadedQuestions = null) {
     writingQuestionContent.textContent =
       error.message || "目前無法載入 Writing 題目，請通知工作人員。";
     writingMainTimer.textContent = "--:--";
+    if (testData.manualFull) throw error;
   }
 }
 
@@ -4288,6 +4344,11 @@ beginTestButton.addEventListener(
   "click",
   async () => {
     beginTestButton.disabled = true;
+
+    if (testData.manualFull) {
+      await window.AssessmentTestRC91.start();
+      return;
+    }
 
     // 正式測驗開始即啟用防切換模式。
     await activateAssessmentSecurityMode();
@@ -4320,9 +4381,11 @@ beginTestButton.addEventListener(
       let assessmentData;
 
       if (["full", "quick"].includes(testData.testType)) {
-        const fullAssessmentData = testData.testType === "quick"
-          ? await loadQuickAssessmentQuestions()
-          : await loadFullAssessmentQuestions();
+        const cachedExam = await window.ResponseAutosave?.getExam?.(testData.sessionId, testData.testType);
+        const fullAssessmentData = cachedExam?.speakingQuestions?.length
+          ? cachedExam
+          : (testData.testType === "quick" ? await loadQuickAssessmentQuestions() : await loadFullAssessmentQuestions());
+        window.ResponseAutosave?.rememberExam?.(testData.sessionId, testData.testType, fullAssessmentData);
 
         writingQuestions = fullAssessmentData.writingQuestions;
         assessmentData = {
@@ -4402,6 +4465,8 @@ beginTestButton.addEventListener(
 
       assessmentStageText.textContent =
         "測驗發生錯誤，請通知工作人員。";
+      assessmentPromptText.textContent = String(error?.message || "無法初始化測驗") + "。請截圖並通知工作人員。";
+      assessmentPromptText.classList.remove("hidden");
 
       completedRecordingStatus.textContent =
         "測驗未完整完成";
@@ -4493,6 +4558,9 @@ restartTestButton.addEventListener(
 
     stopMediaStream();
 
+    window.AssessmentTestRC91?.reset();
+    testData.manualFull = false;
+    document.body.classList.remove("rc91-manual-test");
     studentNameInput.value = "";
     testTypeSelect.value = "";
 
@@ -4517,6 +4585,7 @@ restartTestButton.addEventListener(
     );
 
     showPage("start");
+    window.StudentAccessV901?.refresh();
   }
 );
 
