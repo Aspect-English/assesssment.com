@@ -3074,6 +3074,48 @@ let writingQuestionSubmitting = false;
 let savedWritingQuestionKeys = new Set();
 let writingCurrentPartKey = null;
 
+// RC9.5：寫作輸入中先保存於本機，避免時間到、畫面換題或網路短暫中斷時遺失未完成內容。
+function getWritingDraftStorageKey(question) {
+  const session = String(testData?.sessionId || "draft");
+  const questionKey = String(question?.id || question?.code || question?.order || "unknown");
+  return `toeic-writing-draft:${session}:${questionKey}`;
+}
+
+function saveWritingDraft(question, value) {
+  if (!question) return;
+  try {
+    sessionStorage.setItem(getWritingDraftStorageKey(question), String(value ?? ""));
+  } catch (error) {
+    console.warn("無法暫存 Writing 草稿：", error);
+  }
+}
+
+function loadWritingDraft(question) {
+  if (!question) return "";
+  try {
+    return sessionStorage.getItem(getWritingDraftStorageKey(question)) || "";
+  } catch (error) {
+    return "";
+  }
+}
+
+function clearWritingDraft(question) {
+  if (!question) return;
+  try {
+    sessionStorage.removeItem(getWritingDraftStorageKey(question));
+  } catch (error) {}
+}
+
+function configureWritingEnglishInput() {
+  if (!writingAnswer) return;
+  // inputmode 可提示行動裝置使用拉丁字母鍵盤；瀏覽器不能強制改變使用者的系統輸入法。
+  writingAnswer.setAttribute("inputmode", "latin");
+  writingAnswer.setAttribute("lang", "en-US");
+  writingAnswer.setAttribute("spellcheck", "false");
+  writingAnswer.setAttribute("autocapitalize", "none");
+  writingAnswer.setAttribute("autocomplete", "off");
+}
+
 function getWritingPartKey(question, index) {
   if (question?.type === "write_sentence") return "writing_part_1";
   if (question?.type === "respond_written_request") return "writing_part_2_" + index;
@@ -3169,7 +3211,7 @@ function renderWritingQuestion(
   writingQuestionCounter.textContent =
     `Question ${index + 1} of ${total}`;
 
-  writingAnswer.value = "";
+  writingAnswer.value = loadWritingDraft(question);
   writingWordCount.textContent = "0";
   // 每一題各自從空白答案開始建立 Undo / Redo 歷史。
   if (typeof resetWritingHistory === "function") resetWritingHistory();
@@ -3254,6 +3296,8 @@ function renderWritingQuestion(
 
   writingNextButton.disabled = false;
   if (questionPanel) questionPanel.scrollTop = 0;
+  configureWritingEnglishInput();
+  updateWritingWordCount();
   writingAnswer.focus({ preventScroll: true });
 }
 
@@ -4013,6 +4057,7 @@ async function saveWritingResponse(
 
   const savedKey = String(question?.id || question?.code || question?.order || "");
   if (savedKey) savedWritingQuestionKeys.add(savedKey);
+  clearWritingDraft(question);
 
   console.log("Writing 作答已儲存：", {
     question: question.code,
@@ -4770,6 +4815,7 @@ writingAnswer.addEventListener(
   () => {
     updateWritingWordCount();
     recordWritingHistory();
+    saveWritingDraft(writingQuestions[currentWritingQuestionIndex], writingAnswer.value);
   }
 );
 
