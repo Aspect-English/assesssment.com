@@ -6,6 +6,7 @@ const portalState = {
   mappings: [],
   auth: null
 };
+window.portalState = portalState;
 
 const authLoadingScreen =
   document.getElementById(

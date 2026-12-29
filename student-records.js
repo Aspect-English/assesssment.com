@@ -736,6 +736,10 @@ const StudentRecordsModule = (() => {
 
                 </div>
 
+                <div class="manual-edit-row" style="display:flex;justify-content:flex-end;margin:8px 0">
+                  <button type="button" class="transcript-button" data-manual-edit-response="${escapeHtml(response.id)}">補登／編輯作答</button>
+                </div>
+
                 ${imageMarkup(question)}
                 ${response.text_response ? `<div class="record-written-answer"><strong>學生作答</strong><p>${escapeHtml(response.text_response)}</p></div>` : ""}
                 <div class="record-response-meta">

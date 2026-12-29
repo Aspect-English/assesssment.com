@@ -483,12 +483,18 @@ startButton.disabled = true;
 startButton.textContent = "正在建立測驗……";
 
 try {
-  const session = await createTestSession(
-    testData,
-    1
-  );
+  const resumable = await window.ResponseAutosave?.findActive?.(studentName, testType);
+  const session = resumable
+    ? {id:resumable.id, resumed:true, row:resumable}
+    : await createTestSession(testData, 1);
 
   testData.sessionId = session.id;
+  if (session.resumed) {
+    testData.testId = session.row.test_id_text || testData.testId;
+    testData.startedAt = session.row.started_at || testData.startedAt;
+    console.log("RC102：恢復未完成測驗", session.row);
+  }
+  window.ResponseAutosave?.activeSave?.({sessionId:testData.sessionId,studentName,testType});
 
   console.log(
     "Supabase Session ID：",
@@ -3074,48 +3080,6 @@ let writingQuestionSubmitting = false;
 let savedWritingQuestionKeys = new Set();
 let writingCurrentPartKey = null;
 
-// RC9.5：寫作輸入中先保存於本機，避免時間到、畫面換題或網路短暫中斷時遺失未完成內容。
-function getWritingDraftStorageKey(question) {
-  const session = String(testData?.sessionId || "draft");
-  const questionKey = String(question?.id || question?.code || question?.order || "unknown");
-  return `toeic-writing-draft:${session}:${questionKey}`;
-}
-
-function saveWritingDraft(question, value) {
-  if (!question) return;
-  try {
-    sessionStorage.setItem(getWritingDraftStorageKey(question), String(value ?? ""));
-  } catch (error) {
-    console.warn("無法暫存 Writing 草稿：", error);
-  }
-}
-
-function loadWritingDraft(question) {
-  if (!question) return "";
-  try {
-    return sessionStorage.getItem(getWritingDraftStorageKey(question)) || "";
-  } catch (error) {
-    return "";
-  }
-}
-
-function clearWritingDraft(question) {
-  if (!question) return;
-  try {
-    sessionStorage.removeItem(getWritingDraftStorageKey(question));
-  } catch (error) {}
-}
-
-function configureWritingEnglishInput() {
-  if (!writingAnswer) return;
-  // inputmode 可提示行動裝置使用拉丁字母鍵盤；瀏覽器不能強制改變使用者的系統輸入法。
-  writingAnswer.setAttribute("inputmode", "latin");
-  writingAnswer.setAttribute("lang", "en-US");
-  writingAnswer.setAttribute("spellcheck", "false");
-  writingAnswer.setAttribute("autocapitalize", "none");
-  writingAnswer.setAttribute("autocomplete", "off");
-}
-
 function getWritingPartKey(question, index) {
   if (question?.type === "write_sentence") return "writing_part_1";
   if (question?.type === "respond_written_request") return "writing_part_2_" + index;
@@ -3211,17 +3175,24 @@ function renderWritingQuestion(
   writingQuestionCounter.textContent =
     `Question ${index + 1} of ${total}`;
 
-  writingAnswer.value = loadWritingDraft(question);
+  writingAnswer.value = "";
   writingWordCount.textContent = "0";
   // 每一題各自從空白答案開始建立 Undo / Redo 歷史。
   if (typeof resetWritingHistory === "function") resetWritingHistory();
+  // RC102：先從本機／雲端草稿恢復，且不覆蓋使用者已開始輸入的內容。
+  window.ResponseAutosave?.restore?.(testData.sessionId, question, writingAnswer).then((draft) => {
+    const remaining = Number(draft?.timer_remaining_seconds ?? draft?.timerRemainingSeconds);
+    if (remaining > 0 && !testData.manualFull && currentWritingQuestionIndex === index) {
+      stopWritingCountdown();
+      writingCurrentPartKey = getWritingPartKey(question, index);
+      startWritingPartCountdown(writingCurrentPartKey, remaining);
+    }
+  }).catch((error) => console.warn("恢復寫作暫存失敗", error));
 
   // Writing Part 1–3：優先使用老師後台設定的固定 Directions。
   const writingPart = question.type === "write_sentence" ? 1
     : question.type === "respond_written_request" ? 2
     : question.type === "opinion_essay" ? 3 : null;
-  const questionPanel = writingQuestionImage.closest(".writing-question-panel");
-  if (questionPanel) questionPanel.dataset.writingPart = String(writingPart || "");
   const fallbackDirections = {
     1: "Directions: Write ONE sentence based on the picture. Use the TWO words or phrases under the picture. You may change the forms of the words and you may use them in any order.",
     2: "Directions: Read the information below. You will have 10 minutes to read and answer each e-mail.",
@@ -3295,10 +3266,7 @@ function renderWritingQuestion(
     : (index === total - 1 ? "Submit" : "Next");
 
   writingNextButton.disabled = false;
-  if (questionPanel) questionPanel.scrollTop = 0;
-  configureWritingEnglishInput();
-  updateWritingWordCount();
-  writingAnswer.focus({ preventScroll: true });
+  writingAnswer.focus();
 }
 
 function getWritingPartNumber(question, index) {
@@ -3352,7 +3320,7 @@ function showWritingStartScreen() {
   showPage("writingStart");
 }
 
-writingStartContinueButton?.addEventListener("click", () => showWritingPartDirections(0));
+writingStartContinueButton?.addEventListener("click", () => showWritingPartDirections(currentWritingQuestionIndex));
 writingDirectionsContinueButton?.addEventListener("click", beginPendingWritingPart);
 writingDirectionsContinueButtonBottom?.addEventListener("click", beginPendingWritingPart);
 
@@ -3991,6 +3959,24 @@ writingAnswer?.addEventListener("input", () => {
   );
 });
 
+window.ResponseAutosave?.installLeaveWarning?.(() =>
+  isWritingPageActive() && !!testData.sessionId && !!writingAnswer?.value
+);
+
+// RC102：每 5 秒同步一次寫作草稿；本機暫存不等待網路。
+writingAnswer?.addEventListener("input", () => {
+  if (!testData.sessionId || !writingQuestions[currentWritingQuestionIndex]) return;
+  const question = writingQuestions[currentWritingQuestionIndex];
+  window.ResponseAutosave?.queue?.({
+    sessionId:testData.sessionId,
+    questionId:question.id || null,
+    questionOrder:question.order,
+    textResponse:writingAnswer.value,
+    currentQuestion:currentWritingQuestionIndex,
+    timerRemainingSeconds:writingRemainingSeconds
+  });
+});
+
 window.addEventListener("keydown", (event) => {
   if (!isWritingPageActive()) return;
   const key = String(event.key || "").toLowerCase();
@@ -4028,6 +4014,15 @@ async function saveWritingResponse(
   const text =
     String(answerText || "").trim();
 
+  await window.ResponseAutosave?.flush?.({
+    sessionId:testData.sessionId,
+    questionId:question.id || null,
+    questionOrder:question.order,
+    textResponse:text,
+    currentQuestion:currentWritingQuestionIndex,
+    timerRemainingSeconds:writingRemainingSeconds
+  });
+
   const uploadId = generateUUID();
 
   await saveResponse({
@@ -4057,7 +4052,7 @@ async function saveWritingResponse(
 
   const savedKey = String(question?.id || question?.code || question?.order || "");
   if (savedKey) savedWritingQuestionKeys.add(savedKey);
-  clearWritingDraft(question);
+  await window.ResponseAutosave?.markSubmitted?.(testData.sessionId, question.order);
 
   console.log("Writing 作答已儲存：", {
     question: question.code,
@@ -4282,11 +4277,13 @@ async function startWritingAssessmentPhase(preloadedQuestions = null) {
 
   try {
     if (!Array.isArray(preloadedQuestions) || !preloadedQuestions.length) {
-      const assessmentData = await loadWritingAssessmentQuestions();
-      writingQuestions = assessmentData.questions;
+      const cached = await window.ResponseAutosave?.getExam?.(testData.sessionId, testData.testType);
+      if (Array.isArray(cached?.writingQuestions) && cached.writingQuestions.length) writingQuestions = cached.writingQuestions;
+      else { const assessmentData = await loadWritingAssessmentQuestions(); writingQuestions = assessmentData.questions; }
     } else {
       writingQuestions = preloadedQuestions;
     }
+    window.ResponseAutosave?.rememberExam?.(testData.sessionId, testData.testType, {writingQuestions});
 
     try {
       const directionRows = await loadWritingDirections();
@@ -4302,6 +4299,10 @@ async function startWritingAssessmentPhase(preloadedQuestions = null) {
     }
 
     currentWritingQuestionIndex = 0;
+    const latestDraft = await window.ResponseAutosave?.latestDraft?.(testData.sessionId);
+    if (latestDraft && Number.isFinite(Number(latestDraft.current_question))) {
+      currentWritingQuestionIndex = Math.max(0, Math.min(writingQuestions.length - 1, Number(latestDraft.current_question)));
+    }
 
     if (!testData.manualFull) await updateTestSessionState(testData.sessionId, {
       status: "in_progress",
@@ -4364,9 +4365,11 @@ beginTestButton.addEventListener(
       let assessmentData;
 
       if (["full", "quick"].includes(testData.testType)) {
-        const fullAssessmentData = testData.testType === "quick"
-          ? await loadQuickAssessmentQuestions()
-          : await loadFullAssessmentQuestions();
+        const cachedExam = await window.ResponseAutosave?.getExam?.(testData.sessionId, testData.testType);
+        const fullAssessmentData = cachedExam?.speakingQuestions?.length
+          ? cachedExam
+          : (testData.testType === "quick" ? await loadQuickAssessmentQuestions() : await loadFullAssessmentQuestions());
+        window.ResponseAutosave?.rememberExam?.(testData.sessionId, testData.testType, fullAssessmentData);
 
         writingQuestions = fullAssessmentData.writingQuestions;
         assessmentData = {
@@ -4815,7 +4818,6 @@ writingAnswer.addEventListener(
   () => {
     updateWritingWordCount();
     recordWritingHistory();
-    saveWritingDraft(writingQuestions[currentWritingQuestionIndex], writingAnswer.value);
   }
 );
 
