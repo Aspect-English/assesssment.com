@@ -83,17 +83,26 @@
     const orderText = window.prompt("請輸入缺少的題號（例如 19）：");
     const order = Number(orderText);
     if (!Number.isInteger(order) || order < 1) return;
-    const type = (window.prompt("作答類型：輸入 text（寫作）或 audio（口說）", "text") || "text").toLowerCase() === "audio" ? "audio" : "text";
-    const code = window.prompt("請輸入題目代碼（可留空，例如 WRI-P3-Q8）：", "") || null;
+    const code = (window.prompt("請輸入題庫代碼（例如 WRI-P3-Q8 或 Mock-SPK-P1-Q1）：", "") || "").trim();
+    if (!code) return alert("請輸入題庫代碼，系統才能帶入正確題目。");
+    const questionResult = await supabaseClient.from("question_bank")
+      .select("id,question_code,title,passage,prompt,question_type,section_type,image_url,audio_url")
+      .eq("question_code", code).maybeSingle();
+    if (questionResult.error || !questionResult.data) {
+      return alert("找不到此題庫代碼：" + code + "\n請確認代碼大小寫及連字號是否正確。");
+    }
+    const question = questionResult.data;
+    const inferredType = question.section_type === "writing" || /write|essay|written/i.test(question.question_type || "") ? "text" : "audio";
+    const type = (window.prompt(`已找到：${question.question_code}\n\n${[question.title, question.passage, question.prompt].filter(Boolean).join("\n\n").slice(0, 900)}\n\n作答類型：輸入 text（寫作）或 audio（口說）`, inferredType) || inferredType).toLowerCase() === "audio" ? "audio" : "text";
     const text = type === "text" ? (window.prompt("請貼上學生作答內容（可保留換行）：", "") || "") : "";
     const reason = window.prompt("請輸入補登原因：", "學生作答中斷，教師依補交資料補登") || "學生作答中斷，教師補登";
-    if (!window.confirm(`確定新增 Question ${order}？\n類型：${type}\n內容字數：${text.trim() ? text.trim().split(/\\s+/).length : 0}`)) return;
+    if (!window.confirm(`確定新增 Question ${order}？\n題庫：${question.question_code}\n類型：${type}\n內容字數：${text.trim() ? text.trim().split(/\\s+/).length : 0}`)) return;
     button.disabled = true;
     try {
-      const row = {upload_id:crypto.randomUUID(),session_id:sessionId,question_id:null,question_code_snapshot:code,question_order:order,question_number:order,response_type:type,text_response:type === "text" ? text : null,recording_bucket:null,recording_path:null,mime_type:null,file_size:null,duration_seconds:null,upload_status:"uploaded",retry_count:0,answered_at:new Date().toISOString(),uploaded_at:new Date().toISOString(),updated_at:new Date().toISOString()};
+      const row = {upload_id:crypto.randomUUID(),session_id:sessionId,question_id:question.id,question_code_snapshot:question.question_code,question_order:order,question_number:order,response_type:type,text_response:type === "text" ? text : null,recording_bucket:null,recording_path:null,mime_type:null,file_size:null,duration_seconds:null,upload_status:"uploaded",retry_count:0,answered_at:new Date().toISOString(),uploaded_at:new Date().toISOString(),updated_at:new Date().toISOString()};
       const inserted = await supabaseClient.from("responses").insert(row).select("id").maybeSingle();
       if (inserted.error || !inserted.data) throw inserted.error || new Error("缺少題目新增失敗");
-      const audit = await supabaseClient.from("response_edit_audit").insert({response_id:inserted.data.id,session_id:sessionId,action:"manual_text",reason,operator_id:window.portalState?.auth?.user?.id || null,operator_name:operatorName(),original_snapshot:{},new_snapshot:snapshot({...row,id:inserted.data.id})});
+      const audit = await supabaseClient.from("response_edit_audit").insert({response_id:inserted.data.id,session_id:sessionId,action:"manual_add",reason,operator_id:window.portalState?.auth?.user?.id || null,operator_name:operatorName(),original_snapshot:{},new_snapshot:{...snapshot({...row,id:inserted.data.id}),question:{id:question.id,question_code:question.question_code,title:question.title,passage:question.passage,prompt:question.prompt}}});
       if (audit.error) throw audit.error;
       alert("缺少題目已補登。請重新開啟學生紀錄確認並評分。");
       window.location.reload();
