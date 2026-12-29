@@ -1255,7 +1255,9 @@ QRCode.createBytes = function(buffer, rsBlocks) {
 
 };
 
-module.exports = QRCode;
+if (typeof module !== "undefined" && module.exports) {
+  module.exports = QRCode;
+}
 
 };
 var Encoder=load("index");
