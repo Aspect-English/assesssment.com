@@ -9,7 +9,7 @@
     content="width=device-width, initial-scale=1.0, viewport-fit=cover"
   >
 
-  <title>Aspect TOEIC SW V9.0</title>
+  <title>多益口說寫作程度檢測</title>
 
   <meta name="theme-color" content="#195a41">
   <meta name="application-name" content="TOEIC SW">
@@ -28,7 +28,7 @@
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="style.css?v=5.0.5-desktop-fit">
   <link rel="stylesheet" href="style-writing.css?v=7.3.0">
-<link rel="stylesheet" href="portal-v9.css?v=9.0.0"><link rel="stylesheet" href="homework-v905.css?v=9.0.6.6"><link rel="stylesheet" href="ui-v91.css?v=9.1.0-rc1"><link rel="stylesheet" href="bank-student-rc7.css?v=1"></head>
+</head>
 
 <body>
 
@@ -42,18 +42,18 @@
         <div class="brand">
           <p class="brand-en">ASPECT ENGLISH</p>
 
-          <h1>多益口說寫作學習中心</h1>
+          <h1>多益口說寫作程度檢測</h1>
 
           <p class="subtitle">
-            TOEIC Speaking & Writing Learning Center
+            TOEIC Speaking & Writing Placement Test
           </p>
         </div>
 
-        <div class="v9-entry"><button type="button" id="v9Exam" aria-pressed="true">程度檢測<br><small>Assessment Center</small></button><button type="button" id="v9Homework" aria-pressed="false">作業中心<br><small>Homework Center</small></button></div><div id="v9HomeworkNotice" hidden><p>請登入以查看老師已開放的作業。</p></div><div id="v9ExamForm"><div id="v901Login" class="form-group"><label for="v901Name">學生姓名</label><input id="v901Name" maxlength="80" autocomplete="off"><label id="v901CodeLabel" for="v901Code">測驗代碼</label><input id="v901Code" type="password" autocomplete="off"><button type="button" id="v901SignIn" class="primary-button">確認身分</button></div><p id="v901Status" role="status"></p><button type="button" id="v901SignOut" hidden>登出</button><section id="v903Homework" hidden aria-label="作業中心"></section><div id="v901ExamFields" hidden><div id="v902Cards" aria-label="可用測驗" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin:16px 0"></div><div class="form-group" hidden>
+        <div class="form-group">
           <label for="studentName">學生姓名</label>
 
           <input
-            id="studentName" readonly
+            id="studentName"
             type="text"
             placeholder="請輸入學生姓名"
             autocomplete="off"
@@ -61,13 +61,13 @@
         </div>
 
         <div class="form-group">
-          <label>請選擇已開放的測驗</label>
+          <label for="testType">測驗類型</label>
 
-          <select id="testType" disabled style="display:none" aria-hidden="true" tabindex="-1">
+          <select id="testType">
             <option value="">請選擇測驗類型</option>
 
             <option value="quick">
-              前測（簡易程度檢測）
+              口說寫作快速程度檢測
             </option>
 
             <option value="speaking">
@@ -87,19 +87,18 @@
         <div id="startError" class="error-message"></div>
 
         <button
-          id="startButton" disabled
+          id="startButton"
           class="primary-button"
           type="button"
         >
-          開始測驗
-        </button></div></div>
+          進入設備測試
+        </button>
 
       </div>
 
     </section>
 
 
-    <section id="homeworkPage" class="page" hidden aria-label="作業作答"><div id="homeworkExamHost" class="hw905-window"></div></section>
     <!-- 耳機測試頁 -->
     <section id="speakerPage" class="page">
 
@@ -823,9 +822,9 @@
 <script src="question-service.js?v=5.0.3-direction-required"></script>
 <script src="audio-cues.js?v=5.0.3-direction-required"></script>
 <script src="assessment-engine.js?v=5.3.9"></script>
-<script src="autosave-service.js?v=1020"></script><script src="app.js?v=1020"></script>
+<script src="app.js?v=github-pages-v7"></script>
 <script src="pwa-register.js?v=github-pages-v7"></script>
 
-<link rel="stylesheet" href="homework-rc89.css?v=9189"><script src="homework-group-rc89.js?v=9189"></script><script src="homework-speaking-v904.js?v=9189"></script><script src="homework-writing-v906.js?v=9189"></script><script src="student-access-v901.js?v=9191"></script><link rel="stylesheet" href="assessment-test-rc91.css?v=9191"><script src="assessment-test-rc91.js?v=9193"></script><link rel="stylesheet" href="assessment-responsive-rc93.css?v=9193"></body>
+</body>
 
 </html>

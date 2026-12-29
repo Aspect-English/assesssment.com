@@ -99,21 +99,10 @@ async function saveResponse(responseData) {
     row
   );
 
-  // RC103：若本題已先建立 draft placeholder，更新該筆而不是新增重複 response。
-  const { data: draftRow } = await supabaseClient
-    .from("responses")
-    .select("id")
-    .eq("session_id", responseData.sessionId)
-    .eq("question_order", responseData.questionOrder)
-    .eq("upload_status", "draft")
-    .order("created_at", { ascending: false })
-    .limit(1)
-    .maybeSingle();
-
-  const result = draftRow?.id
-    ? await supabaseClient.from("responses").update(row).eq("id", draftRow.id)
-    : await supabaseClient.from("responses").insert(row);
-  const error = result.error;
+  const { error } =
+    await supabaseClient
+      .from("responses")
+      .insert(row);
 
   if (error) {
     console.error(

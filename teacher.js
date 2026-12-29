@@ -6,7 +6,6 @@ const portalState = {
   mappings: [],
   auth: null
 };
-window.portalState = portalState;
 
 const authLoadingScreen =
   document.getElementById(
@@ -74,16 +73,6 @@ const sectionConfig = {
         "testsSection"
       ),
     title: "測驗管理"
-  },
-
-  homework: {
-    element: document.getElementById("homeworkSection"),
-    title: "作業管理"
-  },
-
-  studentManagement: {
-    element: document.getElementById("studentManagementSection"),
-    title: "學生管理"
   },
 
   students: {
@@ -687,7 +676,7 @@ async function loadTeacherPortalData() {
 
     setConnectionStatus(
       "success",
-      "系統連線正常"
+      "Supabase 已連線"
     );
 
   } catch (error) {

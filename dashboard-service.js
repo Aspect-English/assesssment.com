@@ -12,8 +12,7 @@ const DashboardService = {
       }
     );
 
-    const parts = Object.fromEntries(formatter.formatToParts(date).map(p => [p.type, p.value]));
-    const day = `${parts.year}-${parts.month}-${parts.day}`;
+    const day = formatter.format(date);
 
     return {
       start:
