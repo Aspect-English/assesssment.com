@@ -1,6 +1,12 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
-const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, apikey, content-type", "Access-Control-Allow-Methods": "GET, POST, OPTIONS" };
+// Supabase JS sends x-client-info on functions.invoke(). It must be allowed
+// during the browser preflight, otherwise the POST never reaches this function.
+const cors = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info",
+  "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+};
 const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json", "Cache-Control": "no-store" } });
 const bytesToHex = (bytes: Uint8Array) => Array.from(bytes, b => b.toString(16).padStart(2, "0")).join("");
 async function digest(token: string) { return bytesToHex(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token)))); }
@@ -46,12 +52,19 @@ Deno.serve(async req => {
           if (parsed.protocol !== "https:" || !allowed.includes(parsed.hostname)) continue;
           publicUrl = parsed.href;
         }
-        const token = bytesToHex(crypto.getRandomValues(new Uint8Array(32)));
-        const tokenHash = await digest(token);
-        const expiresAt = new Date(Date.now() + 30 * 24 * 3600 * 1000).toISOString();
-        const { error } = await admin.from("report_audio_links").insert({ token_hash: tokenHash, response_id: response.id, kind: item.kind, bucket, object_path: path, public_url: publicUrl, expires_at: expiresAt, created_by: user.id });
-        if (error) throw error;
-        links[`${response.id}:${item.kind}`] = `https://aspect-english.github.io/assesssment.com/audio-player.html#token=${token}`;
+        // RC9.8：直接建立 30 天 Storage signed URL。
+        // 舊資料可能沒有 report_audio_links 紀錄，因此匯出成績單不再依賴該資料表。
+        if (item.kind === "student") {
+          if (!bucket || !path) continue;
+          const signed = await admin.storage.from(bucket).createSignedUrl(path, 30 * 24 * 60 * 60);
+          if (signed.error || !signed.data?.signedUrl) {
+            console.warn("Unable to create student audio signed URL", signed.error);
+            continue;
+          }
+          links[`${response.id}:${item.kind}`] = signed.data.signedUrl;
+        } else if (publicUrl) {
+          links[`${response.id}:${item.kind}`] = publicUrl;
+        }
       }
       return reply({ links });
     }
