@@ -19,8 +19,7 @@ if (
 const supabaseClient =
   window.supabase.createClient(
     SUPABASE_CONFIG.url,
-    SUPABASE_CONFIG.publishableKey,
-    document.getElementById("v901Name") && !location.pathname.endsWith("teacher.html") ? {auth:{storageKey:"aspect-student-v901d"}} : {}
+    SUPABASE_CONFIG.publishableKey
   );
 
 console.log("Supabase Client 初始化完成");

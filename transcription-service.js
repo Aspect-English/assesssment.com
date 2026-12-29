@@ -10,7 +10,7 @@
  * 從 Storage 下載錄音、轉錄，並把 transcript 存入 ai_assessments。
  */
 const TranscriptionService = {
-  async transcribeResponse(responseId, {replaceConfirmed = false} = {}) {
+  async transcribeResponse(responseId) {
     if (!responseId) {
       throw new Error("缺少學生作答 responseId。");
     }
@@ -19,7 +19,7 @@ const TranscriptionService = {
       await supabaseClient.functions.invoke(
         "transcribe-audio",
         {
-          body: { responseId, replaceConfirmed }
+          body: { responseId }
         }
       );
 
@@ -40,19 +40,8 @@ const TranscriptionService = {
 
     return {
       transcript,
-      assessment: data?.assessment || null,
-      verificationTranscript: data?.verificationTranscript || data?.assessment?.verification_transcript || null,
-      verificationWarning: data?.verificationWarning || data?.assessment?.verification_warning || null
+      assessment: data?.assessment || null
     };
-  },
-
-  async confirmResponse(responseId, transcript) {
-    const {data, error} = await supabaseClient.functions.invoke("transcribe-audio", {
-      body: {responseId, action:"confirm_transcript", transcript}
-    });
-    if (error) throw error;
-    if (data?.error || !data?.confirmed || !data?.assessment) throw new Error(data?.error || "核對版尚未成功儲存。");
-    return {transcript:data.transcript, assessment:data.assessment};
   },
 
   // 保留舊題庫編輯功能相容性。
