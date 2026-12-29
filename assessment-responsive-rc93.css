@@ -75,22 +75,6 @@ body.rc93-exam-viewport #speakingPage.active { display:block; }
 #writingPage .writing-directions { padding:clamp(9px,1.4vw,19px); margin-bottom:clamp(8px,2vh,22px); font-size:clamp(14px,1.2vw,17px); overflow-wrap:anywhere; }
 #writingPage .writing-question-content { font-size:clamp(15px,1.5vw,19px); overflow-wrap:anywhere; }
 #writingPage .writing-question-image { width:100%; max-height:none; height:auto; margin-top:12px; object-fit:contain; }
-/* RC9.4: picture-sentence prompts fit the viewport without enlarging small source images.
-   Email and essay images retain their existing readable, scrollable presentation. */
-#writingPage .writing-question-panel[data-writing-part="1"] .writing-question-image {
-  width:auto; height:auto; max-width:100%; max-height:min(32vh,300px);
-  max-height:min(32dvh,300px); margin:10px auto 0; object-fit:contain;
-}
-#writingPage .writing-question-panel[data-writing-part="1"] .writing-directions {
-  padding:clamp(6px,1vh,12px); margin-bottom:8px; line-height:1.4;
-}
-#writingPage .writing-question-panel[data-writing-part="1"] .writing-question-content { line-height:1.45; }
-@media (max-width:720px) {
-  #writingPage .writing-question-panel[data-writing-part="1"] .writing-question-image {
-    max-height:min(22vh,220px); max-height:min(22dvh,220px);
-  }
-}
-
 #writingPage .writing-answer-panel { min-width:0; min-height:0; overflow:auto; }
 #writingPage .writing-security-notice { flex:0 0 auto; margin:7px; padding:6px 10px; font-size:clamp(12px,1.2vw,14px); overflow-wrap:anywhere; }
 #writingPage .writing-toolbar { flex:0 0 auto; flex-direction:row; flex-wrap:wrap; align-items:center; gap:6px; min-height:0; padding:6px 10px; }

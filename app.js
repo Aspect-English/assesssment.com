@@ -1413,7 +1413,22 @@ function getSpeakingQuestionDisplayTitle(question) {
 }
 
 
+async function ensureResponsePlaceholder(question, responseType) {
+  if (!testData.sessionId || !question?.order) return;
+  try {
+    const existing = await supabaseClient.from("responses").select("id").eq("session_id", testData.sessionId).eq("question_order", question.order).limit(1).maybeSingle();
+    if (existing.data?.id) return;
+    await supabaseClient.from("responses").insert({
+      upload_id:generateUUID(), session_id:testData.sessionId, question_id:question.id || null,
+      question_code_snapshot:question.code || null, question_order:question.order, question_number:question.order,
+      response_type:responseType, text_response:null, recording_bucket:responseType === "audio" ? "speaking-recordings" : null,
+      upload_status:"draft", retry_count:0, created_at:new Date().toISOString(), updated_at:new Date().toISOString()
+    });
+  } catch (error) { console.warn("RC103 建立作答草稿失敗", error); }
+}
+
 function renderAssessmentQuestion(question) {
+  ensureResponsePlaceholder(question, "audio");
   const isPart4FormalQuestion =
     Number(question?.part) === 4 &&
     question?.type === "respond_information";
@@ -3172,6 +3187,7 @@ function renderWritingQuestion(
   index,
   total
 ) {
+  ensureResponsePlaceholder(question, "text");
   writingQuestionCounter.textContent =
     `Question ${index + 1} of ${total}`;
 

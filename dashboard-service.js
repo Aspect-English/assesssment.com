@@ -51,7 +51,6 @@ const DashboardService = {
             "total_questions"
           ].join(",")
         )
-        .eq("is_test",false)
         .gte("started_at", start)
         .lte("started_at", end)
         .order("started_at", {

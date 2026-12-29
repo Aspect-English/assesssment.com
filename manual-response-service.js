@@ -77,6 +77,29 @@
     } catch (error) { console.error("RC102 manual response", error); status.textContent = "儲存失敗：" + (error.message || error); }
     finally { saveButton.disabled = false; }
   }
-  document.addEventListener("click", event => { const button = event.target.closest?.("[data-manual-edit-response]"); if (button) open(button.dataset.manualEditResponse); });
+  async function addMissing(button) {
+    const sessionId = button.dataset.sessionId;
+    if (!sessionId) return alert("請先開啟學生測驗紀錄。");
+    const orderText = window.prompt("請輸入缺少的題號（例如 19）：");
+    const order = Number(orderText);
+    if (!Number.isInteger(order) || order < 1) return;
+    const type = (window.prompt("作答類型：輸入 text（寫作）或 audio（口說）", "text") || "text").toLowerCase() === "audio" ? "audio" : "text";
+    const code = window.prompt("請輸入題目代碼（可留空，例如 WRI-P3-Q8）：", "") || null;
+    const text = type === "text" ? (window.prompt("請貼上學生作答內容（可保留換行）：", "") || "") : "";
+    const reason = window.prompt("請輸入補登原因：", "學生作答中斷，教師依補交資料補登") || "學生作答中斷，教師補登";
+    if (!window.confirm(`確定新增 Question ${order}？\n類型：${type}\n內容字數：${text.trim() ? text.trim().split(/\\s+/).length : 0}`)) return;
+    button.disabled = true;
+    try {
+      const row = {upload_id:crypto.randomUUID(),session_id:sessionId,question_id:null,question_code_snapshot:code,question_order:order,question_number:order,response_type:type,text_response:type === "text" ? text : null,recording_bucket:null,recording_path:null,mime_type:null,file_size:null,duration_seconds:null,upload_status:"uploaded",retry_count:0,answered_at:new Date().toISOString(),uploaded_at:new Date().toISOString(),updated_at:new Date().toISOString()};
+      const inserted = await supabaseClient.from("responses").insert(row).select("id").maybeSingle();
+      if (inserted.error || !inserted.data) throw inserted.error || new Error("缺少題目新增失敗");
+      const audit = await supabaseClient.from("response_edit_audit").insert({response_id:inserted.data.id,session_id:sessionId,action:"manual_text",reason,operator_id:window.portalState?.auth?.user?.id || null,operator_name:operatorName(),original_snapshot:{},new_snapshot:snapshot({...row,id:inserted.data.id})});
+      if (audit.error) throw audit.error;
+      alert("缺少題目已補登。請重新開啟學生紀錄確認並評分。");
+      window.location.reload();
+    } catch (error) { alert("補登缺少題目失敗：" + (error.message || error)); }
+    finally { button.disabled = false; }
+  }
+  document.addEventListener("click", event => { const button = event.target.closest?.("[data-manual-edit-response]"); if (button) open(button.dataset.manualEditResponse); const add = event.target.closest?.("[data-manual-add-response]"); if (add) addMissing(add); });
   window.ManualResponseService = {open, close};
 })();

@@ -28,6 +28,11 @@ window.ResponseAutosave = (() => {
       submitted:false, last_saved_at:new Date().toISOString(), updated_at:new Date().toISOString()
     }, {onConflict:"session_id,question_order"});
     if (error) throw error;
+    // Keep the response card visible even if the student leaves before Submit.
+    const responseDraft = await supabaseClient.from("responses")
+      .update({text_response:value.textResponse || null, upload_status:"draft", updated_at:new Date().toISOString()})
+      .eq("session_id", value.sessionId).eq("question_order", value.questionOrder).eq("upload_status", "draft");
+    if (responseDraft.error) console.warn("RC103 response draft sync", responseDraft.error);
   }
   function queue(value) {
     if (!value?.sessionId || !value?.questionOrder) return;
