@@ -64,7 +64,7 @@ const PdfReportService = {
     return Math.round((((bounded / 5) * 200) / 10)) * 10;
   },
 
-  build({ session, responses, questions, scores, aiAssessments = [], audioQr = {} }) {
+  build({ session, responses, questions, scores, aiAssessments = [], audioQr = {}, audioQrError = "" }) {
     const qMap = new Map(
       questions.map((question) => [question.id, question])
     );
@@ -193,7 +193,7 @@ th:not(:first-child),td:not(:first-child){text-align:center}th:last-child,td:las
 </style>
 </head>
 <body>
-<div class="notice">請在列印視窗選擇「另存為 PDF」。</div>
+<div class="notice">請在列印視窗選擇「另存為 PDF」。${audioQrError ? `<br><span>音檔 QR Code 建立失敗：${this.e(audioQrError)}</span>` : ""}</div>
 <header class="header">
   <div><div class="brand">ASPECT ENGLISH</div><h1>TOEIC Speaking &amp; Writing Report</h1><div class="muted">Teacher-reviewed assessment</div></div>
   <div class="hero"><span>Overall / 5</span><strong>${avg.overall ?? "—"}</strong><small>Estimated TOEIC ${totalScoreText}</small></div>
@@ -244,14 +244,18 @@ ${questionDetails}
     }
     reportWindow.document.body.textContent = "正在建立報告及音檔連結…";
     const audioQr = {};
+    let audioQrError = "";
     try {
       const items = data.responses.flatMap(r => [{responseId:r.id,kind:"student"},{responseId:r.id,kind:"question"}]);
       const {data:result,error} = await supabaseClient.functions.invoke("report-audio", {body:{items}});
       if(error) throw error;
       for(const [key,url] of Object.entries(result?.links || {})) audioQr[key] = await QRCode.toDataURL(url,{width:240,margin:4});
-    } catch(error) { console.warn("報告音檔連結未建立",error); }
+    } catch(error) {
+      audioQrError = error?.message || "請確認 report-audio Edge Function 已部署，且 qr-code-local.js 已載入。";
+      console.warn("報告音檔連結未建立",error);
+    }
     reportWindow.document.open();
-    reportWindow.document.write(this.build({...data,audioQr}));
+    reportWindow.document.write(this.build({...data,audioQr,audioQrError}));
     reportWindow.document.close();
   }
 };
