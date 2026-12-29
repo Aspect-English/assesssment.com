@@ -559,6 +559,8 @@ const StudentRecordsModule = (() => {
     if (deleteButton) deleteButton.classList.toggle("hidden", portalState?.auth?.profile?.role !== "admin");
     const exportButton =
       $("exportStudentReportButton");
+    const addMissingButton = $("rc102AddMissingResponse");
+    if (addMissingButton) addMissingButton.dataset.sessionId = session.id;
 
     exportButton.disabled = true;
     exportButton.textContent =
