@@ -184,7 +184,7 @@ th:not(:first-child),td:not(:first-child){text-align:center}th:last-child,td:las
 .footer{margin-top:16px;padding-top:9px;display:flex;justify-content:space-between;color:#81798a;border-top:1px solid #ded7e7;font-size:7.5px}
 .notice{margin-bottom:12px;padding:9px;background:#f1ecf8;border-radius:8px;text-align:center}
 .question-detail{page-break-inside:avoid;break-inside:avoid;border:1px solid #e4dced;padding:12px;margin:12px 0;border-radius:8px}.question-detail h3{font-size:12px;margin:0 0 8px}.question-detail div{white-space:pre-wrap;overflow-wrap:anywhere;margin:5px 0}.question-image{display:block;max-width:100%;max-height:230px;object-fit:contain;margin:9px 0}.answer{padding:8px;background:#f7f3fc;border-radius:6px}
-.qr-row{display:flex;gap:24px}.qr{display:flex;flex-direction:column;align-items:center;font-size:10px}.qr img{width:90px;height:90px}.feedback{border:1px solid #ddd;min-height:65px;padding:8px}.question-detail{break-before:page;page-break-before:always;break-inside:auto;page-break-inside:auto}.question-detail .answer{white-space:pre-wrap;overflow-wrap:anywhere}
+.qr-row{display:flex;gap:24px;align-items:flex-start;flex-wrap:wrap}.qr{display:flex;flex-direction:column;align-items:center;font-size:10px;min-width:150px}.qr img{width:150px;height:150px;display:block;image-rendering:auto}.feedback{border:1px solid #ddd;min-height:65px;padding:8px}.question-detail{break-before:page;page-break-before:always;break-inside:auto;page-break-inside:auto}.question-detail .answer{white-space:pre-wrap;overflow-wrap:anywhere}
 .question-heading{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;break-inside:avoid;page-break-inside:avoid;border-bottom:1px solid #ded7e7;padding:0 0 8px;margin-bottom:8px}
 .question-heading-text{flex:1 1 0;min-width:0}.question-heading-text h3{overflow-wrap:anywhere}
 .question-detail .question-score{flex:0 0 auto;max-width:42%;min-width:108px;margin:0;padding:8px 11px;text-align:center;border:1px solid #b5a3da;border-radius:8px;background:#f4efff;color:#51348c;white-space:normal}
@@ -249,7 +249,7 @@ ${questionDetails}
       const items = data.responses.flatMap(r => [{responseId:r.id,kind:"student"},{responseId:r.id,kind:"question"}]);
       const {data:result,error} = await supabaseClient.functions.invoke("report-audio", {body:{items}});
       if(error) throw error;
-      for(const [key,url] of Object.entries(result?.links || {})) audioQr[key] = await QRCode.toDataURL(url,{width:240,margin:4});
+      for(const [key,url] of Object.entries(result?.links || {})) audioQr[key] = await QRCode.toDataURL(url,{width:420,margin:6,errorCorrectionLevel:"H",color:{dark:"#000000",light:"#ffffff"}});
     } catch(error) {
       audioQrError = error?.message || "請確認 report-audio Edge Function 已部署，且 qr-code-local.js 已載入。";
       console.warn("報告音檔連結未建立",error);
